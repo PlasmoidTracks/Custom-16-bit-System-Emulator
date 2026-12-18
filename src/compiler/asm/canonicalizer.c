@@ -6,6 +6,7 @@
 #include "utils/Log.h"
 #include "utils/IO.h"
 #include "utils/String.h"
+#include "utils/StackTracer.h"
 
 #include "cpu/cpu_addressing_modes.h"
 
@@ -13,6 +14,9 @@
 
 
 char* canonicalizer_compile(char* content) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* canonicalizer_compile(char* content=%p)", __FILE__, __LINE__, content);
+    #endif
     char* output = NULL;         // final assembly string
     long output_len = 0;         // current length of code output
 
@@ -70,6 +74,10 @@ char* canonicalizer_compile(char* content) {
                 output = append_to_output(output, &output_len, ".code");
             } else if (instr.expression[0].type == EXPR_SEGMENT_DATA) {
                 output = append_to_output(output, &output_len, ".data");
+            } else if (instr.expression[0].type == EXPR_SECTION_START_NOCACHE) {
+                output = append_to_output(output, &output_len, ".start_nocache");
+            } else if (instr.expression[0].type == EXPR_SECTION_END_NOCACHE) {
+                output = append_to_output(output, &output_len, ".end_nocache");
             } else if (instr.expression[0].type == EXPR_INCBIN) {
                 output = append_to_output(output, &output_len, ".incbin ");
                 output = append_to_output(output, &output_len, instr.expression[0].tokens[1].raw);
@@ -317,6 +325,10 @@ char* canonicalizer_compile(char* content) {
                         output = append_to_output(output, &output_len, "%");
                         output = append_to_output(output, &output_len, instr.expression[j].tokens[0].raw);
                         output = append_to_output(output, &output_len, " ");
+                    } else if (instr.expression[j].type == EXPR_INSTRUCTION && instr.expression[j].token_count > 1 && instr.expression[j].tokens[1].type == TT_NONOCACHE) {
+                        output = append_to_output(output, &output_len, "#");
+                        output = append_to_output(output, &output_len, instr.expression[j].tokens[0].raw);
+                        output = append_to_output(output, &output_len, " ");
                     } else {
                         int tc = instr.expression[j].token_count;
                         for (int k = 0; k < tc; k++) {
@@ -355,17 +367,30 @@ char* canonicalizer_compile(char* content) {
         memcpy(output, "; empty\0", sizeof("; empty\0"));
     }
 
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
     return output;
 }
 
 char* canonicalizer_compile_from_file(const char* filename) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* canonicalizer_compile_from_file(const char* filename=%p)", __FILE__, __LINE__, filename);
+    #endif
     // load raw text from file
     char* content = read_file(filename, NULL);
     if (!content) {
         log_msg(LP_ERROR, "Canonicalizer: read_file failed [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_print();
+            stacktrace_free();
+        #endif
         return NULL;
     }
     char* machine_code = canonicalizer_compile(content);
     
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
     return machine_code;
 }

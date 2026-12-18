@@ -140,11 +140,13 @@ int cpu_read_memory(CPU_t* cpu, uint16_t address, uint8_t *data) {
         #ifdef _CPU_DEEP_DEBUG_
         log_msg(LP_DEBUG, "CPU (C:%d CS:%d DS:%d): Requesting write to cache", cpu->clock, cpu->state, cpu->device.device_state);
         #endif
-        if (!cpu->regs.sr.NC) {
-            cache_write(cpu->cache, cpu->device.address, (uint8_t*) &response, sizeof(response));
+        if (cpu->regs.sr.NC) {
+            cache_invalidate(cpu->cache, address);
+        } else {
+            cache_write(cpu->cache, (cpu->device.address & 0xfff8), (uint8_t*) &response, sizeof(response));
         }
 
-        *data = (uint8_t) response;
+        *data = *(((uint8_t*) &response) + (address & 0x0007));
         #ifdef _CPU_DEEP_DEBUG_
         log_msg(LP_DEBUG, "CPU (C:%d CS:%d DS:%d): Data %.2x from Address %.4x found in reply in device", cpu->clock, cpu->state, cpu->device.device_state, *data, cpu->device.address);
         #endif
@@ -1199,6 +1201,10 @@ void cpu_clock(CPU_t* cpu) {
                             cpu->regs.sr.Z = (value == 0);
                             cpu->regs.sr.FZ = ((value & 0x7fff) == 0);
                             cpu->regs.sr.L = ((value & 0x8000) != 0);
+                            cpu->regs.sr.UL = 0;
+                            cpu->regs.sr.FL = 0;
+                            cpu->regs.sr.DL = 0;
+                            cpu->regs.sr.LL = 0;
                             cpu->instruction ++;
                             cpu->state = CS_FETCH_INSTRUCTION;
                             goto CS_FETCH_INSTRUCTION;
@@ -1207,29 +1213,25 @@ void cpu_clock(CPU_t* cpu) {
                 
                     case AND:
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced & cpu->intermediate.data_address_extended;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     
                     case OR:
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced | cpu->intermediate.data_address_extended;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     
                     case XOR:
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced ^ cpu->intermediate.data_address_extended;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     
                     case NOT:
                         cpu->intermediate.result = ~cpu->intermediate.data_address_reduced;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -1240,8 +1242,7 @@ void cpu_clock(CPU_t* cpu) {
                             } else {
                                 cpu->intermediate.result = cpu->intermediate.data_address_reduced << (-shift);
                             }
-                            //cpu_update_status_register(cpu, cpu->intermediate.result);
-                            cpu->state = CS_WRITEBACK_LOW;
+                                                        cpu->state = CS_WRITEBACK_LOW;
                             goto CS_WRITEBACK_LOW;
                         }
                         break;
@@ -1253,23 +1254,15 @@ void cpu_clock(CPU_t* cpu) {
                             } else {
                                 cpu->intermediate.result = cpu->intermediate.data_address_reduced << (-shift);
                             }
-                            //cpu_update_status_register(cpu, cpu->intermediate.result);
-                            cpu->state = CS_WRITEBACK_LOW;
+                                                        cpu->state = CS_WRITEBACK_LOW;
                             goto CS_WRITEBACK_LOW;
                         }
                         break;
 
                     case INT:
-                        #ifdef _CPU_DEEP_DEBUG_
-                        log_msg(LP_ERROR, "CPU (C:%d CS:%d DS:%d): undefined instruction INT [%s:%d]", cpu->clock, cpu->state, cpu->device.device_state, __FILE__, __LINE__);
-                        #endif
-                        //printf("%c", cpu->intermediate.data_address_extended & 0xffff);
-                        //cpu->instruction ++;
-                        //cpu->state = CS_FETCH_INSTRUCTION;
-                        cpu->instruction ++;
+                        cpu->intermediate.irq_id = cpu->intermediate.data_address_extended;
                         cpu->state = CS_INTERRUPT_PUSH_PC_HIGH;
                         goto CS_INTERRUPT_PUSH_PC_HIGH;
-                        //cpu->intermediate.irq_id = ;
                         break;
 
                     case HLT:
@@ -1286,23 +1279,20 @@ void cpu_clock(CPU_t* cpu) {
                     case ADD:
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced + (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced + (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case SUB:
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced - (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((int32_t) cpu->intermediate.data_address_reduced - (int32_t) cpu->intermediate.data_address_extended) < 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case NEG:
                         cpu->intermediate.result = ~cpu->intermediate.data_address_reduced + 1;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -1311,8 +1301,7 @@ void cpu_clock(CPU_t* cpu) {
                         if ((int16_t) cpu->intermediate.result < 0) {
                             cpu->intermediate.result = ~cpu->intermediate.data_address_reduced + 1;
                         }
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1320,16 +1309,14 @@ void cpu_clock(CPU_t* cpu) {
                     case INC:
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced + 1;
                         cpu->regs.sr.AO = cpu->intermediate.result == 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case DEC:
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced - 1;
                         cpu->regs.sr.AO = cpu->intermediate.result == 0xffff;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -1337,8 +1324,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) ((int16_t) cpu->intermediate.data_address_reduced) + (int32_t) ((int16_t) cpu->intermediate.data_address_extended);
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int16_t) 0x7fff) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1347,8 +1333,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) ((int16_t) cpu->intermediate.data_address_reduced) - (int32_t) ((int16_t) cpu->intermediate.data_address_extended);
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int32_t)((int16_t) 0x7fff)) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1357,8 +1342,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) ((int16_t) cpu->intermediate.data_address_reduced) * (int32_t) ((int16_t) cpu->intermediate.data_address_extended);
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int16_t) 0x7fff) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1367,8 +1351,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) cpu->intermediate.data_address_reduced + (int32_t) cpu->intermediate.data_address_extended;
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1377,8 +1360,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) cpu->intermediate.data_address_reduced - (int32_t) cpu->intermediate.data_address_extended;
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1387,8 +1369,7 @@ void cpu_clock(CPU_t* cpu) {
                         int32_t tmp = (int32_t) cpu->intermediate.data_address_reduced * (int32_t) cpu->intermediate.data_address_extended;
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
                     }
@@ -1396,8 +1377,7 @@ void cpu_clock(CPU_t* cpu) {
                     case MUL:
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced * (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced * (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -1408,24 +1388,21 @@ void cpu_clock(CPU_t* cpu) {
                         } else {
                             cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced / (int16_t) cpu->intermediate.data_address_extended;
                         }
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case ADC:
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced + (int16_t) cpu->intermediate.data_address_extended + cpu->regs.sr.AO;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced + (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case SBC:
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced - (int16_t) cpu->intermediate.data_address_extended - cpu->regs.sr.AO;
                         cpu->regs.sr.AO = ((int32_t) cpu->intermediate.data_address_reduced - (int32_t) cpu->intermediate.data_address_extended) < 0;
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -2067,85 +2044,73 @@ void cpu_clock(CPU_t* cpu) {
 
                     case ADDF:
                         cpu->intermediate.result = f16_add(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case SUBF:
                         cpu->intermediate.result = f16_sub(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case MULF:
                         cpu->intermediate.result = f16_mult(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case DIVF:
                         cpu->intermediate.result = f16_div(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case ADDD:
                         cpu->intermediate.result = bf16_add(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case SUBD:
                         cpu->intermediate.result = bf16_sub(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case MULD:
                         cpu->intermediate.result = bf16_mult(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case DIVD:
                         cpu->intermediate.result = bf16_div(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case ADDL:
                         cpu->intermediate.result = fi16_add(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case SUBL:
                         cpu->intermediate.result = fi16_sub(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case MULL:
                         cpu->intermediate.result = fi16_mult(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
                     case DIVL:
                         cpu->intermediate.result = fi16_div(cpu->intermediate.data_address_reduced, cpu->intermediate.data_address_extended);
-                        //cpu_update_status_register(cpu, cpu->intermediate.result);
-                        cpu->state = CS_WRITEBACK_LOW;
+                                                cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
 
@@ -2222,7 +2187,7 @@ void cpu_clock(CPU_t* cpu) {
                         break;
 
                     case INV:
-                        cache_invalidate(cpu->cache);
+                        cache_invalidate_all(cpu->cache);
                         cpu->instruction ++;
                         cpu->state = CS_FETCH_INSTRUCTION;
                         goto CS_FETCH_INSTRUCTION;
@@ -2262,6 +2227,7 @@ void cpu_clock(CPU_t* cpu) {
                     
                     case HWSLEEP:
                         cpu->state = CS_SLEEP;
+                        cpu->intermediate.previous_pc = cpu->regs.pc;
                         goto CS_SLEEP;
                         break;
                     
@@ -2332,7 +2298,7 @@ void cpu_clock(CPU_t* cpu) {
                             default:
                                 break;
                         }
-                        cpu->instruction ++;
+                        //cpu->instruction ++;
                         cpu->state = CS_WRITEBACK_HIGH;
                         goto CS_WRITEBACK_HIGH;
                         break;
@@ -2574,11 +2540,11 @@ void cpu_clock(CPU_t* cpu) {
             {
                 CS_INTERRUPT_FETCH_IRQ_VECTOR_LOW:
                 #ifdef _CPU_DEEP_DEBUG_
-                log_msg(LP_INFO, "CPU (C:%d CS:%d DS:%d): Interrupt fetch irq vector low (0x%.4x)", cpu->clock, cpu->state, cpu->device.device_state, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id * 2);
+                log_msg(LP_INFO, "CPU (C:%d CS:%d DS:%d): Interrupt fetch irq vector low (0x%.4x)", cpu->clock, cpu->state, cpu->device.device_state, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id);
                 #endif
                 cpu->regs.sr.MNI = 1;
                 uint8_t data;
-                int success = cpu_read_memory(cpu, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id * 2, &data);
+                int success = cpu_read_memory(cpu, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id, &data);
                 if (success) {
                     cpu->intermediate.data_address_extended = (uint8_t) data;
                     cpu->state = CS_INTERRUPT_FETCH_IRQ_VECTOR_HIGH;
@@ -2591,14 +2557,15 @@ void cpu_clock(CPU_t* cpu) {
             {
                 CS_INTERRUPT_FETCH_IRQ_VECTOR_HIGH:
                 #ifdef _CPU_DEEP_DEBUG_
-                log_msg(LP_INFO, "CPU (C:%d CS:%d DS:%d): Interrupt fetch irq vector high (0x%.4x)", cpu->clock, cpu->state, cpu->device.device_state, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id * 2);
+                log_msg(LP_INFO, "CPU (C:%d CS:%d DS:%d): Interrupt fetch irq vector high (0x%.4x)", cpu->clock, cpu->state, cpu->device.device_state, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id);
                 #endif
                 cpu->regs.sr.MNI = 1;
                 uint8_t data;
-                int success = cpu_read_memory(cpu, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id * 2 + 1, &data);
+                int success = cpu_read_memory(cpu, SEGMENT_IRQ_TABLE + cpu->intermediate.irq_id + 1, &data);
                 if (success) {
                     cpu->intermediate.data_address_extended |= ((uint16_t) data) << 8;
                     cpu->regs.pc = cpu->intermediate.data_address_extended;
+                    cpu->instruction ++;
                     cpu->state = CS_FETCH_INSTRUCTION;
                     goto CS_FETCH_INSTRUCTION;
                 }

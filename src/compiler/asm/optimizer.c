@@ -7,6 +7,7 @@
 #include "utils/Log.h"
 #include "utils/IO.h"
 #include "utils/String.h"
+#include "utils/StackTracer.h"
 
 #include "cpu/cpu_addressing_modes.h"
 #include "cpu/cpu_instructions.h"
@@ -20,6 +21,18 @@
 
 
 static int is_same_adm(CPU_REDUCED_ADDRESSING_MODE_t admr, CPU_EXTENDED_ADDRESSING_MODE_t admx) {
+    int result = 0;
+    result |= (admr == ADMR_R0 && admx == ADMX_R0);
+    result |= (admr == ADMR_R1 && admx == ADMX_R1);
+    result |= (admr == ADMR_R2 && admx == ADMX_R2);
+    result |= (admr == ADMR_R3 && admx == ADMX_R3);
+    result |= (admr == ADMR_SP && admx == ADMX_SP);
+    result |= (admr == ADMR_IND_R0 && admx == ADMX_IND_R0);
+    result |= (admr == ADMR_IND16 && admx == ADMX_IND16);
+    return result;
+}
+
+static int is_same_register_adm(CPU_REDUCED_ADDRESSING_MODE_t admr, CPU_EXTENDED_ADDRESSING_MODE_t admx) {
     int result = 0;
     result |= (admr == ADMR_R0 && admx == ADMX_R0);
     result |= (admr == ADMR_R1 && admx == ADMX_R1);
@@ -150,6 +163,62 @@ static int is_move_operator(CPU_INSTRUCTION_MNEMONIC_t instr) {
     return result;
 }
 
+static int is_jump_operator(CPU_INSTRUCTION_MNEMONIC_t instr) {
+    int result = 0;
+    result |= instr == JAO;
+    result |= instr == JDL;
+    result |= instr == JFL;
+    result |= instr == JL;
+    result |= instr == JLL;
+    result |= instr == JMP;
+    result |= instr == JNAO;
+    result |= instr == JNDL;
+    result |= instr == JNFL;
+    result |= instr == JNL;
+    result |= instr == JNLL;
+    result |= instr == JNUL;
+    result |= instr == JNAO;
+    result |= instr == JNDL;
+    result |= instr == JNZ;
+    result |= instr == JUL;
+    result |= instr == JZ;
+    return result;
+}
+
+static int is_indirect_admr(CPU_REDUCED_ADDRESSING_MODE_t admr) {
+    return admr == ADMR_IND16 || admr == ADMR_IND_R0;
+}
+
+
+static int is_status_checking_operation(CPU_INSTRUCTION_MNEMONIC_t instr) {
+    int result = 0;
+    result |= instr >= JZ && instr <= JNAO;
+    result |= instr >= RJZ && instr <= RJNAO;
+    result |= instr >= CMOVZ && instr <= CMOVNMI;
+    result |= instr == PUSHSR;
+    return result;
+}
+
+static int is_updating_status_operation(CPU_INSTRUCTION_MNEMONIC_t instr) {
+    int result = 0;
+    result |= instr >= CLZ && instr <= SEMI;
+    result |= instr == CMP;
+    result |= instr == TST;
+    result |= instr == POPSR;
+    return result;
+}
+
+static int is_pc_changing_operation(CPU_INSTRUCTION_MNEMONIC_t instr) {
+    int result = 0;
+    result |= instr >= JMP && instr <= JNAO;
+    result |= instr >= RJMP && instr <= RJNAO;
+    result |= instr == CALL;
+    result |= instr == RCALL;
+    result |= instr == RET;
+    result |= instr == INT;
+    return result;
+}
+
 
 static void remove_instruction(Instruction_t* instruction, int* instruction_count, int index) {
     if (index < 0 || index >= *instruction_count) return;
@@ -170,6 +239,10 @@ static void insert_instruction(Instruction_t** instruction, Instruction_t new_in
 }
 
 char* optimizer_compile(char* content) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* optimizer_compile(char* content=%p)", __FILE__, __LINE__, content);
+    #endif
+
     char* output = NULL;         // final assembly string
     long output_len = 0;         // current length of code output
 
@@ -288,6 +361,7 @@ char* optimizer_compile(char* content) {
             // =>
             // mov r0, $xyz
             // mov [$xyz], ?
+            /*
             if (i < instruction_count - 2) {
                 if (instruction[i].instruction == MOV && instruction[i + 1].instruction == MOV) {
                     if (instruction[i].admr == ADMR_R0 && instruction[i + 1].admr == ADMR_IND_R0 && instruction[i].admx == ADMX_IMM16) {
@@ -303,6 +377,7 @@ char* optimizer_compile(char* content) {
                 }
             }
             if (changes_applied) break;
+            */
             
 
             // mov rN, $0
@@ -338,13 +413,16 @@ char* optimizer_compile(char* content) {
             // (removed)
             if (i < instruction_count - 1) {
                 if (instruction[i].instruction == MOV && instruction[i + 1].instruction == MOV) {
-                    if (is_same_adm(instruction[i].admr, instruction[i + 1].admx) && is_same_adm(instruction[i + 1].admr, instruction[i].admx)) {
-                        remove_instruction(instruction, &instruction_count, i + 1);
+                    if (is_register_admr(instruction[i].admr)) {
+                        if (is_same_adm(instruction[i].admr, instruction[i + 1].admx) && 
+                            is_same_adm(instruction[i + 1].admr, instruction[i].admx)) {
+                                remove_instruction(instruction, &instruction_count, i + 1);
 
-                        #ifdef OPT_DEBUG
-                            log_msg(LP_DEBUG, "Optimizer: applied {mov rN, rM; mov rM, rN} => {mov rN, rM; -} [%s:%d]", __FILE__, __LINE__);
-                        #endif // OPT_DEBUG
-                        changes_applied = 1;
+                                #ifdef OPT_DEBUG
+                                    log_msg(LP_DEBUG, "Optimizer: applied {mov rN, rM; mov rM, rN} => {mov rN, rM; -} [%s:%d]", __FILE__, __LINE__);
+                                #endif // OPT_DEBUG
+                                changes_applied = 1;
+                        }
                     }
                 }
             }
@@ -429,7 +507,10 @@ char* optimizer_compile(char* content) {
                     instruction[i + 1].instruction == OR ||
                     instruction[i + 1].instruction == XOR
                 ) && instruction[i + 2].instruction == MOV) {
-                    if (instruction[i].admr == instruction[i + 2].admr && is_same_adm(instruction[i].admr, instruction[i + 1].admx)) {
+                    if (instruction[i].admr == instruction[i + 2].admr && is_same_register_adm(instruction[i].admr, instruction[i + 1].admx)) {
+                        if (is_indirect_admr(instruction[i].admr) && instruction[i + 1].no_cache) {
+                            break;
+                        }
                         //log_msg(LP_DEBUG, "Optimizer: eliminated temporary register forwarding (line %d)", i);
                         instruction[i + 1].expression[2].token_count = instruction[i].expression[2].token_count;
                         instruction[i + 1].expression[2].type = instruction[i].expression[2].type;
@@ -618,30 +699,55 @@ char* optimizer_compile(char* content) {
 
                         sprintf(instruction[i].expression[2].tokens[0].raw, "$%.4X", (uint16_t) value);
                         
-                        Instruction_t new_instruction = {
-                            .instruction = SEAO, 
-                            .address = instruction[i].address, 
-                            .admr = ADMR_NONE, 
-                            .admx = ADMX_NONE, 
-                            .argument_bytes = 0, 
-                            .expression_count = 1, 
-                            .is_address = 0, 
-                            .is_raw_data = 0, 
-                            .expression = {
-                                (Expression_t) {
-                                    .token_count = 1, 
-                                    .type = EXPR_INSTRUCTION, 
-                                    .tokens = {
-                                        (Token_t) {
-                                            .type = TT_INSTRUCTION, 
-                                            .raw = "seao"
+                        
+                        remove_instruction(instruction, &instruction_count, i + 1);
+                        if (set_AO) {
+                            Instruction_t new_instruction = {
+                                .instruction = SEAO, 
+                                .address = instruction[i].address, 
+                                .admr = ADMR_NONE, 
+                                .admx = ADMX_NONE, 
+                                .argument_bytes = 0, 
+                                .expression_count = 1, 
+                                .is_address = 0, 
+                                .is_raw_data = 0, 
+                                .expression = {
+                                    (Expression_t) {
+                                        .token_count = 1, 
+                                        .type = EXPR_INSTRUCTION, 
+                                        .tokens = {
+                                            (Token_t) {
+                                                .type = TT_INSTRUCTION, 
+                                                .raw = "seao"
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        };
-                        remove_instruction(instruction, &instruction_count, i + 1);
-                        if (set_AO) {
+                            };
+                            insert_instruction(&instruction, new_instruction, &instruction_count, i + 1);
+                        } else {
+                            Instruction_t new_instruction = {
+                                .instruction = CLAO, 
+                                .address = instruction[i].address, 
+                                .admr = ADMR_NONE, 
+                                .admx = ADMX_NONE, 
+                                .argument_bytes = 0, 
+                                .expression_count = 1, 
+                                .is_address = 0, 
+                                .is_raw_data = 0, 
+                                .expression = {
+                                    (Expression_t) {
+                                        .token_count = 1, 
+                                        .type = EXPR_INSTRUCTION, 
+                                        .tokens = {
+                                            (Token_t) {
+                                                .type = TT_INSTRUCTION, 
+                                                .raw = "clao"
+                                            }
+                                        }
+                                    }
+                                }
+                            };
                             insert_instruction(&instruction, new_instruction, &instruction_count, i + 1);
                         }
                         changes_applied = 1;
@@ -916,7 +1022,7 @@ char* optimizer_compile(char* content) {
             // =>
             // (removed)
             if (instruction[i].instruction == MOV) {
-                if (is_same_adm(instruction[i].admr, instruction[i].admx)) {
+                if (is_same_register_adm(instruction[i].admr, instruction[i].admx)) {
                     //log_msg(LP_DEBUG, "Optimizer: removed self assigning mov instruction (line %d)", i);
                     remove_instruction(instruction, &instruction_count, i);
                     i --;
@@ -1095,7 +1201,7 @@ char* optimizer_compile(char* content) {
             
             // and ?, $ffff
             // =>
-            // (removed, if no status register reads follow)
+            // (removed)
             if (i < instruction_count) {
                 if (instruction[i].instruction == AND) {
                     if (instruction[i].admx == ADMX_IMM16) {
@@ -1129,8 +1235,6 @@ char* optimizer_compile(char* content) {
                             instruction[i].admr == ADMR_R2 || instruction[i].admr == ADMR_R3 || 
                             instruction[i].admr == ADMR_SP) {
                             if (parse_immediate(instruction[i].expression[2].tokens[0].raw) == 0 && string_is_immediate(instruction[i].expression[2].tokens[0].raw)) {
-                                // now also check if any conditional instruction is present before another statur-register changing operation is done
-                            
                                 //log_msg(LP_DEBUG, "Optimizer: removed redundant and operation (line %d)", i);
                                 remove_instruction(instruction, &instruction_count, i);
                                 i --;
@@ -1140,6 +1244,291 @@ char* optimizer_compile(char* content) {
                                 #endif // OPT_DEBUG
                             }
                         }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+            
+            // cmp ?, 0
+            // =>
+            // tst ?
+            if (i < instruction_count) {
+                if (instruction[i].instruction == CMP) {
+                    if (instruction[i].admx == ADMX_IMM16) {
+                        if (parse_immediate(instruction[i].expression[2].tokens[0].raw) == 0 && string_is_immediate(instruction[i].expression[2].tokens[0].raw)) {
+                            sprintf(instruction[i].expression[0].tokens[0].raw, "%s", instruction_encoding[TST].instruction_string);
+                            instruction[i].expression_count = 2;
+                            instruction[i].instruction = TST;
+                            instruction[i].admx = ADMX_NONE;
+                            i --;
+                            changes_applied = 1;
+                            #ifdef OPT_DEBUG
+                                log_msg(LP_DEBUG, "Optimizer: applied {cmp ?, 0} => {tst ?} [%s:%d]", __FILE__, __LINE__);
+                            #endif // OPT_DEBUG
+                        }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+
+            // sub(f/d/l) rN, rN
+            // =>
+            // mov rN, 0 
+            // NOTE: This actually worsens performance and is only used for intermediate representations, for further optimizations. Luckily optimizable via xor-ing
+            if (instruction[i].instruction == SUB || instruction[i].instruction == SUBF || instruction[i].instruction == SUBD || instruction[i].instruction == SUBL) {
+                if (is_register_admr(instruction[i].admr)) {
+                    if (is_same_adm(instruction[i].admr, instruction[i].admx)) {
+                        //log_msg(LP_DEBUG, "Optimizer: replaced 0-mov with xor operation (rationale: reduce size of executable) (line %d)", i);
+                        sprintf(instruction[i].expression[0].tokens[0].raw, "%s", instruction_encoding[MOV].instruction_string);
+                        sprintf(instruction[i].expression[2].tokens[0].raw, "0x0000");
+                        instruction[i].instruction = MOV;
+                        instruction[i].admx = ADMX_IMM16;
+
+                        Instruction_t new_instruction = {
+                            .instruction = CLAO, 
+                            .address = instruction[i].address, 
+                            .admr = ADMR_NONE, 
+                            .admx = ADMX_NONE, 
+                            .argument_bytes = 0, 
+                            .expression_count = 1, 
+                            .is_address = 0, 
+                            .is_raw_data = 0, 
+                            .expression = {
+                                (Expression_t) {
+                                    .token_count = 1, 
+                                    .type = EXPR_INSTRUCTION, 
+                                    .tokens = {
+                                        (Token_t) {
+                                            .type = TT_INSTRUCTION, 
+                                            .raw = "clao"
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                        insert_instruction(&instruction, new_instruction, &instruction_count, i + 1);
+
+                        changes_applied = 1;
+                        #ifdef OPT_DEBUG
+                            log_msg(LP_DEBUG, "Optimizer: applied {sub rN, rN} => {mov rN, 0} [%s:%d]", __FILE__, __LINE__);
+                        #endif // OPT_DEBUG
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+            // mul(f/d/l) rN, 0
+            // =>
+            // mov rN, 0 
+            if (instruction[i].instruction == MUL || instruction[i].instruction == MULF || instruction[i].instruction == MULD || instruction[i].instruction == MULL) {
+                if (instruction[i].admx == ADMX_IMM16) {
+                    if (is_register_admr(instruction[i].admr)) {
+                        if (parse_immediate(instruction[i].expression[2].tokens[0].raw) == 0 && string_is_immediate(instruction[i].expression[2].tokens[0].raw)) {
+                            //log_msg(LP_DEBUG, "Optimizer: replaced 0-mov with xor operation (rationale: reduce size of executable) (line %d)", i);
+                            sprintf(instruction[i].expression[0].tokens[0].raw, "%s", instruction_encoding[MOV].instruction_string);
+                            sprintf(instruction[i].expression[2].tokens[0].raw, "0x0000");
+                            instruction[i].instruction = MOV;
+                            instruction[i].admx = ADMX_IMM16;
+                            changes_applied = 1;
+                            #ifdef OPT_DEBUG
+                                log_msg(LP_DEBUG, "Optimizer: applied {sub rN, rN} => {mov rN, 0} [%s:%d]", __FILE__, __LINE__);
+                            #endif // OPT_DEBUG
+                        }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+
+            // mul rN, 0x0002
+            // =>
+            // add rN, rN
+            if (instruction[i].instruction == MUL) {
+                if (is_register_admr(instruction[i].admr)) {
+                    if (instruction[i].admx == ADMX_IMM16) {
+                        if (parse_immediate(instruction[i].expression[2].tokens[0].raw) == 0x0002) {
+                            sprintf(instruction[i].expression[0].tokens[0].raw, "%s", instruction_encoding[ADD].instruction_string);
+                            sprintf(instruction[i].expression[2].tokens[0].raw, "%s", instruction[i].expression[1].tokens[0].raw);
+                            instruction[i].instruction = ADD;
+                            instruction[i].admx = ADMX_R0 + instruction[i].admr - 1;
+                            changes_applied = 1;
+                            #ifdef OPT_DEBUG
+                                log_msg(LP_DEBUG, "Optimizer: applied {mul rN, 0x0002} => {add rN, rN} [%s:%d]", __FILE__, __LINE__);
+                            #endif // OPT_DEBUG
+                        }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+
+            // jmp .L
+            // .L
+            // =>
+            // (removed)
+            if (i < instruction_count - 1) {
+                if (is_jump_operator(instruction[i].instruction)) {
+                    if (instruction[i].expression[1].tokens[0].type == TT_LABEL) {
+                        if (instruction[i + 1].expression[0].tokens[0].type == TT_LABEL) {
+                            if (strcmp(instruction[i].expression[1].tokens[0].raw, instruction[i + 1].expression[0].tokens[0].raw) == 0) {
+                                remove_instruction(instruction, &instruction_count, i);
+                                changes_applied = 1;
+                                #ifdef OPT_DEBUG
+                                    log_msg(LP_DEBUG, "Optimizer: applied {jmp .L; .L} => { - } [%s:%d]", __FILE__, __LINE__);
+                                #endif // OPT_DEBUG
+                            }
+                        }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+
+            // jxx .L (conditional jump)
+            // mov x, y
+            // .L
+            // =>
+            // (removed)
+            // cmovxx x, y
+            // .L
+            if (i < instruction_count - 2) {
+                if (is_jump_operator(instruction[i].instruction)) {
+                    if (instruction[i].expression[1].tokens[0].type == TT_LABEL) {
+                        if (instruction[i + 1].instruction == MOV) {
+                            if (instruction[i + 2].expression[0].tokens[0].type == TT_LABEL) {
+                                if (strcmp(instruction[i].expression[1].tokens[0].raw, instruction[i + 2].expression[0].tokens[0].raw) == 0) {
+                                    char tmp[80];
+                                    if ((instruction[i].instruction - JZ) % 2 == 0) {
+                                        // here if jump was not negated
+                                        snprintf(tmp, 80, "cmovn%s", &instruction[i].expression[0].tokens[0].raw[1]);
+                                    } else {
+                                        // here if jump was negated
+                                        snprintf(tmp, 80, "cmov%s", &instruction[i].expression[0].tokens[0].raw[2]);
+                                    }
+                                    memcpy(instruction[i + 1].expression[0].tokens[0].raw, tmp, 64);
+                                    instruction[i + 1].instruction = CMOVZ + instruction[i].instruction - JZ;
+                                    remove_instruction(instruction, &instruction_count, i);
+                                    changes_applied = 1;
+                                    #ifdef OPT_DEBUG
+                                        log_msg(LP_DEBUG, "Optimizer: applied {jxx .L; mov x, y; .L} => { - ; cmovxx x, y; .L} [%s:%d]", __FILE__, __LINE__);
+                                    #endif // OPT_DEBUG
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+            // sexx
+            // ... (no status read)
+            // clxx
+            // =>
+            // (remove)
+            // ...
+            // clxx
+            if (instruction[i].instruction >= CLZ && instruction[i].instruction <= SEMI) {
+                // now check for next status instr. and abort on jumps, or status changes
+                int j = i + 1;
+                int abort = 0;
+                while (j < instruction_count) {
+                    if (instruction[j].instruction >= CLZ && instruction[j].instruction <= SEMI) {
+                        break;
+                    }
+                    if (is_status_checking_operation(instruction[j].instruction)) {
+                        abort = 1;
+                        break;
+                    }
+                    if (is_updating_status_operation(instruction[j].instruction)) {
+                        abort = 1;
+                        break;
+                    }
+                    j ++;
+                }
+                if (!abort) {
+                    int cond = 0;
+                    if ((instruction[i].instruction % 2) != (instruction[j].instruction % 2)) {
+                        if ((instruction[i].instruction % 2) == (CLZ % 2) && instruction[j].instruction == instruction[i].instruction + 1) {
+                            // now we know instruction i is a clear operation and j needs to be one higher to be the corresponding set instruction
+                            cond = 1;
+                        }
+                        if ((instruction[i].instruction % 2) == (SEZ % 2) && instruction[j].instruction == instruction[i].instruction - 1) {
+                            // now we know instruction i is a clear operation and j needs to be one lower to be the corresponding set instruction
+                            cond = 1;
+                        }
+                    }
+                    if (cond) {
+                        remove_instruction(instruction, &instruction_count, i);
+                        #ifdef OPT_DEBUG
+                            log_msg(LP_DEBUG, "Optimizer: applied {sexx; ...; clxx} => {-; ...; clxx} [%s:%d]", __FILE__, __LINE__);
+                        #endif // OPT_DEBUG
+                    }
+                }
+            }
+            if (changes_applied) break;
+
+
+            // sexx/clxx
+            // ... (no status read or write)
+            // cmovxx x, y ; can be negated
+            // =>
+            // sexx/clxx
+            // ...
+            // mov x, y / (removed) ; depending on combination
+            if (instruction[i].instruction >= CLZ && instruction[i].instruction <= SEMI) {
+                // now check for next status instr. and abort on jumps, or status changes
+                int j = i + 1;
+                int abort = 0;
+                while (j < instruction_count) {
+                    if (instruction[j].instruction >= CMOVZ && instruction[j].instruction <= CMOVNMI) {
+                        break;
+                    }
+                    if (is_status_checking_operation(instruction[j].instruction) ||
+                        is_updating_status_operation(instruction[j].instruction) ||
+                        is_pc_changing_operation(instruction[j].instruction)
+                    ) {
+                        abort = 1;
+                        break;
+                    }
+                    j ++;
+                }
+                if (!abort) {
+
+                    int cond = 0;
+                    if ((instruction[i].instruction % 2) == (CLZ % 2)) {
+                        // now we know instruction i is a clear operation
+                        if (instruction[j].instruction - CMOVZ == instruction[i].instruction - CLZ || 
+                            instruction[j].instruction - CMOVZ == instruction[i].instruction - CLZ + 1
+                        ) {
+                            // now we know the set/clean and cmov instruction use the same flag
+                            // and since it IS a clear operation, we dont have to worry about the boundaries to other flag types
+                            cond = 1;
+                        }
+                    } else {
+                        // now we know instruction i is a set operation
+                        if (instruction[j].instruction - CMOVZ == instruction[i].instruction - CLZ || 
+                            instruction[j].instruction - CMOVZ == instruction[i].instruction - CLZ - 1
+                        ) {
+                            // now we know the set/clean and cmov instruction use the same flag
+                            // and since it IS a set operation, we dont have to worry about the boundaries to other flag types
+                            cond = 1;
+                        }
+                    }
+                    if (cond) {
+                        if (!(((instruction[i].instruction - CLZ) % 2) == ((instruction[j].instruction - CMOVZ) % 2))) {
+                            // meaning ex.: clz followed by cmovz, which would never be true, thus we can remove cmov
+                            remove_instruction(instruction, &instruction_count, j);
+                        } else {
+                            // meaning ex.: sez followed by cmovz or clz followed by cmovnz, which is always true, thus we can replace the cmov with a mov
+                            sprintf(instruction[j].expression[0].tokens[0].raw, "%s", instruction_encoding[MOV].instruction_string);
+                            instruction[j].instruction = MOV;
+                        }
+                        changes_applied = 1;
+                        #ifdef OPT_DEBUG
+                            log_msg(LP_DEBUG, "Optimizer: applied {sexx/clxx; ...; cmovxx} => {sexx/clxx; ...; mov/-} [%s:%d]", __FILE__, __LINE__);
+                        #endif // OPT_DEBUG
                     }
                 }
             }
@@ -1175,7 +1564,7 @@ char* optimizer_compile(char* content) {
             // mov r0, 0
             // =>
             // xor r0, r0 
-            // if no status register reads follow
+            // if no status register reads follow (Well, no, neither mov nor xor change SR)
             // Issue: It can cause more cache misses!
             if (instruction[i].instruction == MOV) {
                 if (instruction[i].admx == ADMX_IMM16) {
@@ -1253,6 +1642,10 @@ char* optimizer_compile(char* content) {
                     output = append_to_output(output, &output_len, "%");
                     output = append_to_output(output, &output_len, instr.expression[j].tokens[0].raw);
                     output = append_to_output(output, &output_len, " ");
+                } else if (instr.expression[j].type == EXPR_INSTRUCTION && instr.expression[j].token_count > 1 && instr.expression[j].tokens[1].type == TT_NONOCACHE) {
+                    output = append_to_output(output, &output_len, "#");
+                    output = append_to_output(output, &output_len, instr.expression[j].tokens[0].raw);
+                    output = append_to_output(output, &output_len, " ");
                 } else {
                     int tc = instr.expression[j].token_count;
                     for (int k = 0; k < tc; k++) {
@@ -1290,17 +1683,30 @@ char* optimizer_compile(char* content) {
         memcpy(output, "; empty\0", sizeof("; empty\0"));
     }
 
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();    
+    #endif
     return output;
 }
 
 char* optimizer_compile_from_file(const char* filename) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* optimizer_compile_from_file(const char* filename=%p)", __FILE__, __LINE__, filename);
+    #endif
     // load raw text from file
     char* content = read_file(filename, NULL);
     if (!content) {
         log_msg(LP_ERROR, "read_file failed [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_print();
+            stacktrace_free();    
+        #endif
         return NULL;
     }
     char* machine_code = optimizer_compile(content);
-    
+
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();    
+    #endif
     return machine_code;
 }

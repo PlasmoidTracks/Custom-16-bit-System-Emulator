@@ -8,6 +8,7 @@
 #include "utils/Log.h"
 #include "utils/String.h"
 #include "utils/IO.h"
+#include "utils/StackTracer.h"
 
 #include "compiler/asm/assembler.h"
 
@@ -175,6 +176,10 @@ static FunctionModifier_t _prepass_function_declaration_get_type_definition(IRPa
                     modifier |= REENTRANT;
                     break;
 
+                case IR_LEX_NAKED:
+                    modifier |= NAKED;
+                    break;
+
                 case IR_LEX_INTERRUPT:
                     modifier |= INTERRUPT;
                     if (*interrupt != -1) {
@@ -211,7 +216,7 @@ static void _list_append(void** list, int* list_length, size_t size, void* data)
 
 static void _prepass_variable(IRParserToken_t* AST, Variable_t** variable_list_ptr, int* variable_list_length_ptr, int inside_function_definition, int* scope_index_ptr) {
     //log_msg(LP_DEBUG, "%s: %d", ir_token_name[AST->token.type], inside_function_definition);
-    if ((IRParserTokenType_t) AST->token.type == IR_PAR_FUNCTION_DEFINITION) {
+    if ((IRParserTokenType_t) AST->token.type == IR_PAR_FUNCTION_DEFINITION && AST->variant == 0) {
         (*scope_index_ptr) ++;
     }
 
@@ -257,7 +262,9 @@ static void _prepass_variable(IRParserToken_t* AST, Variable_t** variable_list_p
 static void _prepass_function(IRParserToken_t* AST, Function_t** function_list_ptr, int* function_list_length_ptr, FunctionModifier_t modifier, int interrupt, int align, int* scope_index_ptr) {
 
     if ((IRParserTokenType_t) AST->token.type == IR_PAR_FUNCTION_DEFINITION) {
-        (*scope_index_ptr) ++;
+        if (AST->variant == 0) {
+            (*scope_index_ptr) ++;
+        }
 
         if (AST->variant == 2) {
             FunctionModifier_t fetched_modifier = _prepass_function_declaration_get_type_definition(AST->child[0], &interrupt, &align);
@@ -271,6 +278,7 @@ static void _prepass_function(IRParserToken_t* AST, Function_t** function_list_p
                 .name = name, 
                 .interrupt = interrupt, 
                 .align = align, 
+                .stack_allocation = 0, 
                 .scope_index = (*scope_index_ptr), 
             };
 
@@ -288,7 +296,7 @@ static void _prepass_function(IRParserToken_t* AST, Function_t** function_list_p
 
 int show_error_in_syntax(IRParserToken_t* root, IRParserToken_t* AST) {
     int err = _show_error_in_syntax_ext(root, AST, NULL, NULL, 1, 0);
-    //putchar('\n');
+    putchar('\n');
     return err;
 }
 
@@ -300,57 +308,153 @@ void ir_prepass_function(IRParserToken_t* AST, Function_t** function_list_ptr, i
     _prepass_function(AST, function_list_ptr, function_list_length_ptr, 0, -1, -1, scope_index_ptr);
 }
 
+static int _ir_get_function_index_from_name(const char* name, const Function_t* function_list, const int function_list_length) {
+    int index = -1;
+    for (int i = 0; i < function_list_length; i++) {
+        if (strcmp(name, function_list[i].name) == 0) {
+            return i;
+        }
+    }
+    return index;
+}
 
-static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Variable_t* variable_list, const int variable_list_lenght, const Function_t* function_list, const int function_list_lenght) {
+static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Variable_t* variable_list, const int variable_list_length, const Function_t* function_list, const int function_list_lenght) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] static void _codegen_recurse(IRParserToken_t* node=%p, CodeGen_t* codegen=%p, const Variable_t* variable_list=%p, const int variable_list_length=%d, const Function_t* function_list=%p, const int function_list_lenght=%d)", __FILE__, __LINE__, node, codegen, variable_list, variable_list_length, function_list, function_list_lenght);
+    #endif
+
     if ((IRParserTokenType_t) node->token.type == IR_PAR_FUNCTION_DEFINITION) {
-        log_msg(LP_DEBUG, "Now in context of a function");
+        if (node->variant == 0) {
+            log_msg(LP_DEBUG, "Now in context of a function");
+            int index = _ir_get_function_index_from_name(node->child[0]->token.raw, function_list, function_list_lenght);
+            if (index == -1) {
+                log_msg(LP_ERROR, "Could not get index of function \"%s\" [%s:%d]", node->child[0]->token.raw, __FILE__, __LINE__);
+                #ifdef STACKTRACE_SAFEGUARD
+                    stacktrace_panic();
+                    stacktrace_free();
+                #endif
+                return;
+            }
+            codegen->context.function_index = index;
+            log_msg(LP_DEBUG, "function index: %d", codegen->context.function_index);
+            {
+                char asm[64];
+                snprintf(asm, 64, "%s\n", function_list[codegen->context.function_index].name);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+            }
+            if (function_list[codegen->context.function_index].modifier & ATOMIC) {
+                log_msg(LP_DEBUG, "Adding atomic preamble", function_list[codegen->context.function_index].stack_allocation);
+                char asm[64];
+                snprintf(asm, 64, "pushsr\nsemi\n");
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+            }
+            if (function_list[codegen->context.function_index].modifier & REENTRANT) {
+                log_msg(LP_DEBUG, "Adding reentrant preamble", function_list[codegen->context.function_index].stack_allocation);
+                char asm[64];
+                snprintf(asm, 64, "push r0\npush r1\npush r2\n");
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+            }
+            if (function_list[codegen->context.function_index].modifier & PERILOGUE) {
+                log_msg(LP_DEBUG, "Adding perilogue preamble", function_list[codegen->context.function_index].stack_allocation);
+                char asm[64];
+                snprintf(asm, 64, "push r3\nmov r3, sp\n");
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+            }
+            {
+                log_msg(LP_DEBUG, "Reserving static stack memory of %d bytes", function_list[codegen->context.function_index].stack_allocation);
+                char asm[64];
+                snprintf(asm, 64, "sub sp, 0x%.4x\n", function_list[codegen->context.function_index].stack_allocation);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+            }
+        }
         codegen->context.context = CT_FUNCTION_BODY;
     }
     if ((IRParserTokenType_t) node->token.type == IR_PAR_SCOPEEND) {
+        log_msg(LP_DEBUG, "function index: %d", codegen->context.function_index);
+        if (function_list[codegen->context.function_index].modifier & PERILOGUE) {
+            log_msg(LP_DEBUG, "Adding perilogue postamble", function_list[codegen->context.function_index].stack_allocation);
+            char asm[64];
+            snprintf(asm, 64, "mov sp, r3\npop r3\n");
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+        }
+        if (function_list[codegen->context.function_index].modifier & REENTRANT) {
+            log_msg(LP_DEBUG, "Adding reentrant postamble", function_list[codegen->context.function_index].stack_allocation);
+            char asm[64];
+            snprintf(asm, 64, "pop r2\npop r1\npop r0\n");
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+        }
+        if (function_list[codegen->context.function_index].modifier & ATOMIC) {
+            log_msg(LP_DEBUG, "Adding atomic postamble", function_list[codegen->context.function_index].stack_allocation);
+            char asm[64];
+            snprintf(asm, 64, "popsr\n");
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, asm);
+        }
         log_msg(LP_DEBUG, "Now in global context");
         codegen->context.context = CT_GLOBAL;
     }
-    for (int i = 0; i < node->child_count; i++) {
-        _codegen_recurse(node->child[i], codegen, variable_list, variable_list_lenght, function_list, function_list_lenght);
+
+
+    if (node->token.type == IR_PAR_VARIABLE_DECLARATION) {
+
     }
+
+
+    for (int i = 0; i < node->child_count; i++) {
+        _codegen_recurse(node->child[i], codegen, variable_list, variable_list_length, function_list, function_list_lenght);
+    }
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
     return;
 }
 
-char* ir_codegen(IRParserToken_t** roots, int parser_root_count, const Variable_t* variable_list, const int variable_list_lenght, const Function_t* function_list, const int function_list_lenght) {
-
+char* ir_codegen(IRParserToken_t** roots, int parser_root_count, const Variable_t* variable_list, const int variable_list_length, const Function_t* function_list, const int function_list_lenght) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* ir_codegen(IRParserToken_t** roots=%p, int parser_root_count=%d, const Variable_t* variable_list=%p, const int variable_list_length=%d, const Function_t* function_list=%p, const int function_list_lenght=%d)", __FILE__, __LINE__, roots, parser_root_count, variable_list, variable_list_length, function_list, function_list_lenght);
+    #endif
     // Context object, to keep track of stuff like, are we in a function, or outside, function modifiers, and whatnot
     // TODO
-    
-    char* assembly = malloc(128);
-    long assembly_size = 128;
-    sprintf(assembly, "hlt\n");
 
     CodeGen_t codegen = {
         .assembly = NULL, 
+        .assembly_index = 0ULL, 
         .allocated = 0, 
         .index = 0, 
         .context = (CodeGenContext_t) {0}, 
         .tmp = 0
     };
 
+    char* text = "hlt\n";
+    codegen.assembly = append_to_output(codegen.assembly, &codegen.assembly_index, text);
+
     for (int i = 0; i < parser_root_count; i++) {
         // do recursion here, keeping context through pointer
-        _codegen_recurse(roots[i], &codegen, variable_list, variable_list_lenght, function_list, function_list_lenght);
+        _codegen_recurse(roots[i], &codegen, variable_list, variable_list_length, function_list, function_list_lenght);
     }
 
     (void) roots;
     (void) parser_root_count;
-    return assembly;
+
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
+    return codegen.assembly;
 }
 
 
 char* ir_compile(char* source, long source_length, const char* const source_identifier, IRCompileOption_t options) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* ir_compile(char* source=%p, long source_length=%ld, const char* const source_identifier=%p, IRCompileOption_t options=0o%o)", __FILE__, __LINE__, source, source_length, source_identifier, options);
+    #endif
     (void) options;
 
     long parser_root_count;
     IRParserToken_t** parse = ir_parser_parse(source, source_length, &parser_root_count);
     if (!parse) {
         log_msg(LP_ERROR, "parser returned NULL [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
         return NULL;
     }
 
@@ -377,20 +481,36 @@ char* ir_compile(char* source, long source_length, const char* const source_iden
     }
     if (invalid) {
         putchar('\n');
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
         return NULL;
     }
     
     // Prepass, collecting all variables and their scope (either global, or inside one of the function scopes (scopebegin - scopeend))
     Variable_t* variable_list = NULL;
-    int variable_list_lenght = 0;
+    int variable_list_length = 0;
     int scope_index = -1;
     for (int i = 0; i < parser_root_count; i++) {
-        ir_prepass_variable(parse[i], &variable_list, &variable_list_lenght, &scope_index);
+        ir_prepass_variable(parse[i], &variable_list, &variable_list_length, &scope_index);
     }
+
+    // now give each variable their offsets
+    scope_index = 0;
+    int offset = 0;
+    for (int i = 0; i < variable_list_length; i++) {
+        if (variable_list[i].scope_index != scope_index) {
+            scope_index = variable_list[i].scope_index;
+            offset = 0;
+        }
+        variable_list[i].offset = offset;
+        offset += variable_list[i].size;
+    }
+
     int error = 0;
-    for (int i = 0; i < variable_list_lenght; i++) {
+    for (int i = 0; i < variable_list_length; i++) {
         // Check for name clashing:
-        for (int j = i + 1; j < variable_list_lenght; j++) {
+        for (int j = i + 1; j < variable_list_length; j++) {
             if ((variable_list[i].scope_index != variable_list[j].scope_index) && variable_list[i].scope_index != -1 && variable_list[j].scope_index != -1) continue;
             if (strcmp(variable_list[i].name, variable_list[j].name) == 0) {
                 log_msg(LP_ERROR, "\"%s\" - Clashing variable name \"%s\" [%s:%d]", 
@@ -483,6 +603,19 @@ char* ir_compile(char* source, long source_length, const char* const source_iden
         ir_prepass_function(parse[i], &function_list, &function_list_lenght, &scope_index_ptr);
     }
 
+    for (int i = 0; i < variable_list_length; i++) {
+        int index = variable_list[i].scope_index;
+        if (index >= function_list_lenght) {
+            log_msg(LP_ERROR, "\"%s\" - scope index (%d) of variable (\"%s\") exceeds function count (%d) [%s:%d]", source_identifier, index, variable_list[i].name, function_list_lenght, __FILE__, __LINE__);
+            stacktrace_panic();
+            stacktrace_free();
+            return NULL;
+        }
+        if (function_list[index].stack_allocation < variable_list[i].offset + variable_list[i].size) {
+            function_list[index].stack_allocation = variable_list[i].offset + variable_list[i].size;
+        }
+    }
+
     for (int i = 0; i < function_list_lenght; i++) {
         // Check for name clashing:
         for (int j = i + 1; j < function_list_lenght; j++) {
@@ -521,33 +654,73 @@ char* ir_compile(char* source, long source_length, const char* const source_iden
                 }
             }
         }
+
+        if ((function_list[i].modifier & NAKED) && (function_list[i].modifier & (ATOMIC | REENTRANT | PERILOGUE))) {
+            log_msg(LP_ERROR, "\"%s\" - Naked function may not contain any of the following function modifiers: ATOMIC, REENTRANT, PERILOGUE [%s:%d]", source_identifier, __FILE__, __LINE__);
+            for (int k = 0; k < parser_root_count; k++) {
+                show_error_in_syntax(function_list[i].token, parse[k]);
+            }
+            error = 1;
+        }
     }
 
-    if (error) return NULL;
+    if (error) {
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
+        return NULL;
+    }
 
     // So all offsets are stored, VLAs are tracked, type modifiers set, statics delegated and indexed, etc. required files, 
+    
+
+    for (int i = 0; i < function_list_lenght; i++) {
+        log_msg(LP_INFO, "function[%d] - name:\"%s\", mod:0o%o, stack_allocation:%d, scope idx:%d", i, function_list[i].name, function_list[i].modifier, function_list[i].stack_allocation, function_list[i].scope_index);
+    }
+    
+    for (int i = 0; i < variable_list_length; i++) {
+        log_msg(LP_INFO, "variable[%d] - name:\"%s\", mod:0o%o, size:%d, offset:0x%.4x, scope idx:%d", i, variable_list[i].name, variable_list[i].modifier, variable_list[i].size, variable_list[i].offset, variable_list[i].scope_index);
+    }
 
     // codegen
-    char* binary = ir_codegen(parse, parser_root_count, variable_list, variable_list_lenght, function_list, function_list_lenght);
+    char* binary = ir_codegen(parse, parser_root_count, variable_list, variable_list_length, function_list, function_list_lenght);
     if (!binary) {
         log_msg(LP_ERROR, "\"%s\" - binary is NULL [%s:%d]", source_identifier, __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
         return NULL;
     }
     
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
     return binary;
 }
 
 char* ir_compile_from_filename(const char* const filename, IRCompileOption_t options) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* ir_compile_from_filename(const char* const filename=%p, IRCompileOption_t options=0o%o)", __FILE__, __LINE__, filename, options);
+    #endif
     long content_size;
     char* content = read_file(filename, &content_size);
     if (!content) {
         log_msg(LP_ERROR, "IR: read_file failed [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
         return NULL;
     }
     char* asm = ir_compile(content, content_size, filename, options);
     if (!asm) {
         log_msg(LP_ERROR, "IR: Compiler returned NULL [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_free();
+        #endif
         return NULL;
     }
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
     return asm;
 }

@@ -1642,6 +1642,19 @@ IRGrammarRule_t ir_parser_ruleset[256] = {
         .priority = 1000, 
         .description = "reentrant -> function_modifier",
     },
+    // naked -> function_modifier
+    {
+        .context = {
+            (IRParserTokenType_t) IR_LEX_NAKED, 
+            IR_PAR_RULE_END
+        },
+        .output = IR_PAR_FUNCTION_MODIFIER,
+        .context_rule = {IR_CR_REPLACE},
+        .invert_match = {0},
+        .context_length = 1,
+        .priority = 1000, 
+        .description = "naked -> function_modifier",
+    },
     // interrupt { number } -> function_modifier
     {
         .context = {

@@ -23,6 +23,7 @@ typedef enum {
     IR_LEX_PERILOGUE,               // perilogue
     IR_LEX_ATOMIC,                  // atomic
     IR_LEX_REENTRANT,               // reentrant
+    IR_LEX_NAKED,                   // naked
     IR_LEX_INTERRUPT,               // interrupt
     IR_LEX_LOCAL,                   // local
     IR_LEX_SCOPEBEGIN,              // scopebegin

@@ -30,6 +30,7 @@ const char* ir_lexer_token_literal[IR_LEX_TOKEN_COUNT] = {
     [IR_LEX_PERILOGUE] = "perilogue",                   // IR_LEX_PERILOGUE
     [IR_LEX_ATOMIC] = "atomic",                         // IR_LEX_ATOMIC
     [IR_LEX_REENTRANT] = "reentrant",                   // IR_LEX_REENTRANT
+    [IR_LEX_NAKED] = "naked",                           // IR_LEX_NAKED
     [IR_LEX_INTERRUPT] = "interrupt",                   // IR_LEX_INTERRUPT
     [IR_LEX_LOCAL] = "local",                           // IR_LEX_LOCAL
     [IR_LEX_SCOPEBEGIN] = "scopebegin",                 // IR_LEX_SCOPEBEGIN

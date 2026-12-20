@@ -49,10 +49,11 @@ typedef enum {
     PERILOGUE   = 0001, 
     ATOMIC      = 0002, 
     REENTRANT   = 0004, 
-    INTERRUPT   = 0010, 
-    ADDRESS     = 0020, 
-    LOCAL       = 0040, 
-    ALIGN       = 0100, 
+    NAKED       = 0010, 
+    INTERRUPT   = 0020, 
+    ADDRESS     = 0040, 
+    LOCAL       = 0100, 
+    ALIGN       = 0200, 
 } FunctionModifier_t;
 
 typedef struct Variable_t {
@@ -76,6 +77,7 @@ typedef struct {
     int align;
     char* name;
     int scope_index;        // same as the variables scope_index for identification/linking purposes
+    int stack_allocation;   // number of bytes function statically allocates on stack
     // epilogue size (how many bytes in the epilogue ends and function body starts)
     // memory layout...?
 } Function_t;
@@ -90,10 +92,12 @@ typedef enum {
 typedef struct {
     IRParserToken_t* parent;        // temporary, will change
     ContextType_t context;
+    int function_index;             // holds the current function index
 } CodeGenContext_t;
 
 typedef struct {
     char* assembly;             // the whole assembly script
+    long assembly_index;        // the current position (in other words, how much is already written)
     long allocated;             // the amount of allocated memory for 'char* assembly'
     long index;                 // the current "cursor" position
     CodeGenContext_t context;   // preserved context between codegen sections

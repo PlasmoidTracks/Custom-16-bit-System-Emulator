@@ -289,6 +289,55 @@ int parse_immediate(const char text[]) {
     return strtol(&text[0], NULL, 10);;
 }
 
+#define optional
+
+// Returns a NULL terminated list of 16-bit words that together form the arbitrary long hex integer by LSB
+uint16_t* parse_arbitrary_large_value(const char text[], optional int* word_count) {
+    int length = strlen(text);
+    if (length < 1) {return NULL;}
+
+    int parsed_value = parse_immediate(text);
+    if ((unsigned) parsed_value <= 0xffff || (parsed_value < 0 && parsed_value >= -(0x8000))) {
+        uint16_t* word = calloc(1, sizeof(uint16_t));  // last entry is NULL
+        word[0] = parsed_value;
+        if (word_count) {*word_count = 1;}
+        return word;
+    }
+
+    int offset = 0;
+    //if (text[0] == '$' && string_is_hex_numeral(&text[1])) return 1;
+    if (length > 1 && text[0] == '$' && string_is_hex_numeral(&text[1])) {
+        offset = 1;
+    }
+    else if (text[0] == '0') {
+        if (length > 2 && (text[1] == 'x') && string_is_hex_numeral(&text[2])) {
+            offset = 2;
+        }
+    } else {
+        return NULL;
+    }
+
+    int count = (strlen(text) - offset + 3) / 4;
+    if (word_count) {*word_count = count;}
+
+    uint16_t* word = calloc(count, sizeof(uint16_t));  // last entry is NULL
+
+    for (int i = 0; i < count; i++) {
+        char tmp[6];
+        int index = strlen(text) - (i + 1) * 4;
+        //log_msg(LP_DEBUG, "index: %d", index);
+        char c1 = (index + 0 >= offset) ? text[index + 0] : '0';
+        char c2 = (index + 1 >= offset) ? text[index + 1] : '0';
+        char c3 = (index + 2 >= offset) ? text[index + 2] : '0';
+        char c4 = (index + 3 >= offset) ? text[index + 3] : '0';
+        snprintf(tmp, 6, "$%c%c%c%c", c1, c2, c3, c4);
+        uint16_t value = parse_immediate(tmp);
+        word[i] = value;
+    }
+
+    return word;
+}
+
 char* append_to_output_ext(char* output, long* const length, const char* const text, int text_len) {
     if (text_len <= 0) text_len = strlen(text);
     

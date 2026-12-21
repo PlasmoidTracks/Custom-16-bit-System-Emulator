@@ -82,6 +82,12 @@ typedef struct {
     // memory layout...?
 } Function_t;
 
+typedef struct {
+    int operation_bytes;    // number of bytes affected (i.e. the '#' of x {#}+= y)
+    IRParserToken_t* operation; // pointer to actual operation, in case its nested
+    int line;
+} Operator_t;
+
 // THIS MIGHT NOT EVEN BE NECESSARY, since we track the scope-index of functions and variables now
 // TODO: Delete at earliest convenience
 typedef enum {

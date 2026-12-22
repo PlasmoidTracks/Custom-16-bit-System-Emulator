@@ -46,14 +46,16 @@ typedef enum {
 } VariableModifier_t;
 
 typedef enum {
-    PERILOGUE   = 0001, 
-    ATOMIC      = 0002, 
-    REENTRANT   = 0004, 
-    NAKED       = 0010, 
-    INTERRUPT   = 0020, 
-    ADDRESS     = 0040, 
-    LOCAL       = 0100, 
-    ALIGN       = 0200, 
+    PERILOGUE   = 00001, 
+    ATOMIC      = 00002, 
+    REENTRANT   = 00004, 
+    NAKED       = 00010, 
+    INTERRUPT   = 00020, 
+    ADDRESS     = 00040, 
+    ALIGN       = 00100, 
+    LOCAL       = 00200, 
+    FILELOCAL   = 00400, 
+    GLOBAL      = 01000, 
 } FunctionModifier_t;
 
 typedef struct Variable_t {
@@ -103,7 +105,10 @@ typedef struct {
 
 typedef struct {
     char* assembly;             // the whole assembly script
+    char* data;                 // the whole data section, ex. static data
+    const char* filename;
     long assembly_index;        // the current position (in other words, how much is already written)
+    long data_index;
     long allocated;             // the amount of allocated memory for 'char* assembly'
     long index;                 // the current "cursor" position
     CodeGenContext_t context;   // preserved context between codegen sections
@@ -122,7 +127,7 @@ extern void ir_prepass_variable(IRParserToken_t* AST, Variable_t** variable_list
 
 extern void ir_prepass_function(IRParserToken_t* AST, Function_t** function_list_ptr, int* function_list_length_ptr, int* scope_index_ptr);
 
-extern char* ir_codegen(IRParserToken_t** roots, int parser_root_count, const Variable_t* variable_list, const int variable_list_lenght, const Function_t* function_list, const int function_list_lenght);
+extern void ir_codegen(IRParserToken_t** roots, CodeGen_t* codegen, int parser_root_count, const Variable_t* variable_list, const int variable_list_lenght, const Function_t* function_list, const int function_list_lenght);
 
 extern char* ir_compile(char* source, long source_length, const char* const source_identifier, IRCompileOption_t options);
 

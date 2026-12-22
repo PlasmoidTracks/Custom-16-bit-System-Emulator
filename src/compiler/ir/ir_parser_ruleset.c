@@ -1684,6 +1684,32 @@ IRGrammarRule_t ir_parser_ruleset[256] = {
         .priority = 1000, 
         .description = "local -> function_modifier",
     },
+    // filelocal -> function_modifier
+    {
+        .context = {
+            (IRParserTokenType_t) IR_LEX_FILELOCAL, 
+            IR_PAR_RULE_END
+        },
+        .output = IR_PAR_FUNCTION_MODIFIER,
+        .context_rule = {IR_CR_REPLACE},
+        .invert_match = {0},
+        .context_length = 1,
+        .priority = 1000, 
+        .description = "filelocal -> function_modifier",
+    },
+    // global -> function_modifier
+    {
+        .context = {
+            (IRParserTokenType_t) IR_LEX_GLOBAL, 
+            IR_PAR_RULE_END
+        },
+        .output = IR_PAR_FUNCTION_MODIFIER,
+        .context_rule = {IR_CR_REPLACE},
+        .invert_match = {0},
+        .context_length = 1,
+        .priority = 1000, 
+        .description = "global -> function_modifier",
+    },
 
 
     // function_modifier function_modifier -> function_modifier

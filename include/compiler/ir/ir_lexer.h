@@ -26,6 +26,8 @@ typedef enum {
     IR_LEX_NAKED,                   // naked
     IR_LEX_INTERRUPT,               // interrupt
     IR_LEX_LOCAL,                   // local
+    IR_LEX_FILELOCAL,               // filelocal
+    IR_LEX_GLOBAL,                  // global
     IR_LEX_SCOPEBEGIN,              // scopebegin
     IR_LEX_SCOPEEND,                // scopeend
     IR_LEX_SAFE,                    // safe

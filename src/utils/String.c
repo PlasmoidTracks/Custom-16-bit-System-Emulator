@@ -339,6 +339,7 @@ uint16_t* parse_arbitrary_large_value(const char text[], optional int* word_coun
 }
 
 char* append_to_output_ext(char* output, long* const length, const char* const text, int text_len) {
+    if (!text) {return output;}
     if (text_len <= 0) text_len = strlen(text);
     
     long current_len = *length;

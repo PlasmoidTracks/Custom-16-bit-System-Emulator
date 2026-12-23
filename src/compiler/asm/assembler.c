@@ -1429,6 +1429,10 @@ Instruction_t* assembler_parse_expression(Expression_t* expression, int expressi
                 }
 
                 for (int i = instruction_index_since_last_address_change; i < instruction_index; i++) {
+                    if (instruction[i].is_address) {
+                        address += 2; 
+                        continue;
+                    }
                     if (instruction[i].expression[0].type == EXPR_PAD) {
                         uint16_t pad = parse_immediate(instruction[i].expression[0].tokens[1].raw);
                         address = ((address - 1) & ~(pad - 1)) + pad;

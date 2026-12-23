@@ -64,6 +64,7 @@ typedef struct Variable_t {
     int at;
     int padalign;
     char* name;
+    char static_name[128];  // name given as reference in static memory
     int size;
     int scope_index;    // -1 is global
     union {
@@ -110,7 +111,6 @@ typedef struct {
     long assembly_index;        // the current position (in other words, how much is already written)
     long data_index;
     long allocated;             // the amount of allocated memory for 'char* assembly'
-    long index;                 // the current "cursor" position
     CodeGenContext_t context;   // preserved context between codegen sections
     int tmp;
 } CodeGen_t;

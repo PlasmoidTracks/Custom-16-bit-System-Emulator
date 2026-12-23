@@ -237,7 +237,7 @@ void system_clock_debug(System_t *system) {
             case HC_READ_FROM: {
                 if (
                     system->cpu->device.device_state == DS_FETCH && 
-                    &system->ram->data[system->cpu->device.address] == system->hook->target
+                    &system->ram->data[system->cpu->device.address] == system->hook[h].target
                 ) {
                     log_msg(LP_NOTICE, "System: Hook %d (HC_READ_FROM) triggered. Reading from RAM at address 0x%.4X [%s:%d]", h, system->cpu->device.address, __FILE__, __LINE__);
                     if (system->hook[h].action) {

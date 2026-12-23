@@ -97,6 +97,22 @@ IRGrammarRule_t ir_parser_ruleset[256] = {
         .priority = 1000, 
         .description = "temp -> type_definition",
     },
+    
+    {
+        .context = {
+            (IRParserTokenType_t) IR_LEX_AT, 
+            (IRParserTokenType_t) IR_LEX_LEFT_CURLY_BRACKET, 
+            (IRParserTokenType_t) IR_LEX_NUMBER, 
+            (IRParserTokenType_t) IR_LEX_RIGHT_CURLY_BRACKET, 
+            IR_PAR_RULE_END
+        },
+        .output = IR_PAR_TYPE_DEFINITION,
+        .context_rule = {IR_CR_REPLACE, IR_CR_DISCARD, IR_CR_DISCARD, IR_CR_DISCARD},
+        .invert_match = {0},
+        .context_length = 4,
+        .priority = 1000, 
+        .description = "at { number } -> type_definition",
+    },
 
     // TYPE_DEFINITION TYPE_DEFINITION -> TYPE_DEFINITION
     {

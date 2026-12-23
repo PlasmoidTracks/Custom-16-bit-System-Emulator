@@ -138,7 +138,7 @@ static VariableModifier_t _prepass_variable_declaration_get_type_definition(IRPa
                 case IR_LEX_AT:
                     modifier |= AT;
                     if (*at != -1) {
-                        log_msg(LP_WARNING, "Multiple apprearenced of 'at' modifier will use last set value [%s:%d]", __FILE__, __LINE__);
+                        log_msg(LP_WARNING, "Multiple apprearenced of 'at' modifier will use last set value (0x%.4x) [%s:%d]", *at, __FILE__, __LINE__);
                     }
                     *at = parse_immediate(type_definition->child[2]->token.raw);
                     break;
@@ -183,7 +183,7 @@ static FunctionModifier_t _prepass_function_declaration_get_type_definition(IRPa
                 case IR_LEX_INTERRUPT:
                     modifier |= INTERRUPT;
                     if (*interrupt != -1) {
-                        log_msg(LP_WARNING, "Multiple apprearenced of 'interrupt' modifier will use last set value [%s:%d]", __FILE__, __LINE__);
+                        log_msg(LP_WARNING, "Multiple apprearenced of 'interrupt' modifier will use last set value (0x%.4x) [%s:%d]", *interrupt, __FILE__, __LINE__);
                     }
                     *interrupt = parse_immediate(type_definition->child[2]->token.raw);
                     break;
@@ -329,7 +329,7 @@ static int _ir_get_function_index_from_name(const char* name, const Function_t* 
 int _ir_get_variable_index_from_name(const char* name, const int function_index, const Variable_t* variable_list, const int variable_list_length) {
     int index = -1;
     for (int i = 0; i < variable_list_length; i++) {
-        if (variable_list[i].scope_index != function_index) continue;
+        if (variable_list[i].scope_index != function_index && variable_list[i].scope_index != -1) continue;
         if (strcmp(name, variable_list[i].name) == 0) {
             return i;
         }
@@ -346,12 +346,12 @@ Operator_t _ir_parse_operation(IRParserToken_t* node) {
     if (node->variant == 0) {
         operator.operation_bytes = 2;
         operator.operation = node->child[0];
-        operator.line = operator.operation->child[0]->token.line;
+        operator.line = node->child[0]->token.line;
     } else if (node->variant == 1) {
         int value = parse_immediate(node->child[1]->child[0]->token.raw);
         operator.operation_bytes = value;
         operator.operation = node->child[3]->child[0];
-        operator.line = operator.operation->child[0]->token.line;
+        operator.line = node->child[0]->token.line;
     } else {
         log_msg(LP_ERROR, "Unknown variant of IR_PAR_OPERATOR (%d) [%s:%d]", node->variant, __FILE__, __LINE__);
         operator.operation = NULL;
@@ -360,6 +360,215 @@ Operator_t _ir_parse_operation(IRParserToken_t* node) {
 
     return operator;
 }
+
+static void _datagen_recurse_search_assignment_and_remove_recurse(IRParserToken_t* node, IRParserToken_t* parent, const Variable_t* variable_list, const int variable_list_length, const int variable_index, IRParserToken_t** assignment) {
+    // find IR_PAR_STATEMENT of variant 1 with children of types/variants expr:5, op:assign, expr:6 where variable matches variable_index
+    // once a match is found, set assignment to that statement and delete the subtree (the statement block) from the parent
+    if ((int) node->token.type == IR_PAR_STATEMENT) {
+        // node is statement
+        if (node->variant == 1) {
+            // statement is an assignment
+            if (node->child[0]->variant == 5 && node->child[2]->variant == 6) {
+                // children are of type identifier and immediate
+                const char* variable_name = node->child[0]->child[0]->token.raw;
+                const int index = _ir_get_variable_index_from_name(variable_name, -1, variable_list, variable_list_length);
+                if (index == variable_index) {
+                    // found the assignment of the target variable
+                    if (assignment) *assignment = node;
+                    //return;
+
+                    // now delete subtree from sight
+                    // find out which child id node is relative to tree
+                    if (parent) {
+                        int child_id = -1;
+                        for (int i = 0; i < parent->child_count; i++) {
+                            if (parent->child[i] == node) {
+                                child_id = i;
+                                break;
+                            }
+                        }
+                        for (int i = child_id; i < parent->child_count - 1; i++) {
+                            log_msg(LP_CRITICAL, "DELETING!");
+                            parent->child[i] = parent->child[i + 1];
+                        }
+                        parent->child_count -= 1;
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    for (int i = 0; i < node->child_count; i++) {
+        _datagen_recurse_search_assignment_and_remove_recurse(node->child[i], node, variable_list, variable_list_length, variable_index, assignment);
+        if (assignment && *assignment) {
+            return;
+        }
+    }
+}
+
+static void _datagen_recurse_search_assignment_and_remove(IRParserToken_t** roots, int parser_root_count, const Variable_t* variable_list, const int variable_list_length, const int variable_index, IRParserToken_t** assignment) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] static IRParserToken_t* _datagen_recurse_search_assignment_and_remove(IRParserToken_t** roots=%p, int parser_root_count=%d, const Variable_t* variable_list=%p, const int variable_list_length=%d, const int variable_index=%d)", 
+            __FILE__, __LINE__, roots, parser_root_count, variable_list, variable_list_length, variable_index
+        );
+    #endif
+    
+    if (!assignment) {
+        log_msg(LP_ERROR, "Expected assignment to be not NULL, got NULL instead [%s:%d]", __FILE__, __LINE__);
+        #ifdef STACKTRACE_SAFEGUARD
+            stacktrace_panic();
+            stacktrace_free();
+        #endif
+        return;
+    }
+    if (assignment && *assignment) {
+        log_msg(LP_WARNING, "assignment was not set to NULL prior to calling _datagen_recurse_search_assignment_and_remove. Setting to NULL now");
+        *assignment = NULL;
+    }
+    for (int i = 0; i < parser_root_count; i++) {
+        // do recursion here, keeping context through pointer
+        _datagen_recurse_search_assignment_and_remove_recurse(roots[i], NULL, variable_list, variable_list_length, variable_index, assignment);
+        if (assignment && *assignment) {
+            return;
+        }
+    }
+
+    (void) roots;
+    (void) parser_root_count;
+
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
+    return;
+}
+
+static void _datagen_recurse(IRParserToken_t* node, IRParserToken_t** roots, const int parser_root_count, CodeGen_t* codegen, const Variable_t* variable_list, const int variable_list_length, const Function_t* function_list, const int function_list_lenght) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] static void _datagen_recurse(IRParserToken_t* node=%p, IRParserToken_t** roots=%p, CodeGen_t* codegen=%p, const Variable_t* variable_list=%p, const int variable_list_length=%d, const Function_t* function_list=%p, const int function_list_lenght=%d)", __FILE__, __LINE__, node, roots, codegen, variable_list, variable_list_length, function_list, function_list_lenght);
+    #endif
+
+    const int BUFLEN = 256;
+    char buffer[BUFLEN];
+
+    if ((int) node->token.type == IR_PAR_FUNCTION_DEFINITION) {
+        //codegen->context.context = CT_FUNCTION_BODY;
+        if (node->variant == 0) {
+            log_msg(LP_DEBUG, "Now in context of a function");
+            int function_index = _ir_get_function_index_from_name(node->child[0]->token.raw, function_list, function_list_lenght);
+            if (function_index == -1) {
+                log_msg(LP_ERROR, "Could not get index of function \"%s\" [%s:%d]", node->child[0]->token.raw, __FILE__, __LINE__);
+                #ifdef STACKTRACE_SAFEGUARD
+                    stacktrace_panic();
+                    stacktrace_free();
+                #endif
+                return;
+            }
+            codegen->context.function_index = function_index;
+            log_msg(LP_DEBUG, "function index: %d", codegen->context.function_index);
+        }
+    }
+    if ((int) node->token.type == IR_PAR_SCOPEEND) {
+        codegen->context.context = CT_GLOBAL;
+        codegen->context.function_index = -1;
+    }
+
+
+    if ((int) node->token.type == IR_PAR_VARIABLE_DECLARATION) {
+        const char* variable_name = node->child[4]->token.raw;
+        const int variable_index = _ir_get_variable_index_from_name(variable_name, codegen->context.function_index, variable_list, variable_list_length);
+        if (variable_index != -1) {
+            // variable exists
+            if (variable_list[variable_index].modifier & STATIC) {
+                // variable is static
+                if (codegen->context.function_index == -1) {
+                    // Variable is file global
+                    
+                    if (variable_list[variable_index].modifier & AT) {
+                        snprintf(buffer, 256, ".store_address\n.address 0x%.4x\n", variable_list[variable_index].at);
+                        codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                    }
+
+                    IRParserToken_t* assignment = NULL;
+                    _datagen_recurse_search_assignment_and_remove(roots, parser_root_count, variable_list, variable_list_length, variable_index, &assignment);
+                    if (!assignment) {
+                        // here when static global variable has no assignment, thus initialized with .reserve {size}
+                        snprintf(buffer, 256, ".reserve 0x%.4x\n", variable_list[variable_index].size);
+                        codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                    } else {
+                        // here when static global variable has an assignment, thus initialized with .dw/.db
+                        const char* immediate = node->child[2]->token.raw;
+                        int assign_width = parse_immediate(immediate);
+                        int word_count = 0;
+                        uint16_t* value = parse_arbitrary_large_value(assignment->child[2]->child[0]->token.raw, &word_count);
+                        if (word_count * 2 > assign_width + 1) {
+                            log_msg(LP_ERROR, "Assigned value width (%d <= x <= %d) exceeds the assign width (%d) [%s:%d]", word_count * 2 - 1, word_count * 2, assign_width, __FILE__, __LINE__);
+                            #ifdef STACKTRACE_SAFEGUARD
+                                stacktrace_panic();
+                                stacktrace_free();
+                            #endif
+                            return;
+                        }
+                        int processed_bytes = 0;
+                        snprintf((char*) variable_list[variable_index].static_name, 128, ".__static_%s_%s", codegen->filename, variable_list[variable_index].name);
+                        snprintf(buffer, 256, "%s\n", variable_list[variable_index].static_name);
+                        codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                        int index = 0;
+                        while (processed_bytes < assign_width) {
+                            if (assign_width - processed_bytes == 1) {
+                                snprintf(buffer, 256, ".db 0x%.2x\n", value[index] & 0x00ff);
+                                codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                                processed_bytes += 1;
+                            } else {
+                                snprintf(buffer, 256, ".dw 0x%.4x\n", value[index]);
+                                codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                                processed_bytes += 2;
+                            }
+                            index ++;
+                        }
+                        while (processed_bytes < variable_list[variable_index].size) {
+                            if (variable_list[variable_index].size - processed_bytes == 1) {
+                                snprintf(buffer, 256, ".db 0x00\n");
+                                codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                                processed_bytes += 1;
+                            } else {
+                                snprintf(buffer, 256, ".dw 0x0000\n");
+                                codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                                processed_bytes += 2;
+                            }
+                        }
+                    }
+                } else {
+                    // variable is function local
+                    snprintf((char*) variable_list[variable_index].static_name, 128, ".__static_%s_%s_%s\n", codegen->filename, &function_list[codegen->context.function_index].name[1], variable_list[variable_index].name);
+                    snprintf(buffer, 256, "%s\n", variable_list[variable_index].static_name);
+                    codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                    snprintf(buffer, 256, ".reserve 0x%.4x\n", variable_list[variable_index].size);
+                    codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                }
+                    
+                if (variable_list[variable_index].modifier & AT) {
+                    snprintf(buffer, 256, ".restore_address\n");
+                    codegen->data = append_to_output(codegen->data, &codegen->data_index, buffer);
+                }
+            }
+        }
+    }
+
+    if ((int) node->token.type == IR_PAR_STATEMENT) {
+        // TODO
+    }
+
+
+    for (int i = 0; i < node->child_count; i++) {
+        _datagen_recurse(node->child[i], roots, parser_root_count, codegen, variable_list, variable_list_length, function_list, function_list_lenght);
+    }
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
+    return;
+}
+
 
 static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Variable_t* variable_list, const int variable_list_length, const Function_t* function_list, const int function_list_lenght) {
     #ifdef STACKTRACE_SAFEGUARD
@@ -386,10 +595,10 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
 
             if (function_list[function_index].modifier & GLOBAL) { // || !(function_list[function_index].modifier & (LOCAL | FILELOCAL | GLOBAL))) {
                 snprintf(buffer, BUFLEN, "%s\n", function_list[codegen->context.function_index].name);
-                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             } else if (function_list[function_index].modifier & FILELOCAL) {
                 snprintf(buffer, BUFLEN, "%s_%s\n", function_list[codegen->context.function_index].name, codegen->filename);
-                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             } else if (function_list[function_index].modifier & LOCAL) {
                 log_msg(LP_ERROR, "Function definition cannot be local [%s:%d]", __FILE__, __LINE__);
                 #ifdef STACKTRACE_SAFEGUARD
@@ -402,21 +611,21 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
             if (function_list[codegen->context.function_index].modifier & ATOMIC) {
                 log_msg(LP_DEBUG, "Adding atomic preamble");
                 snprintf(buffer, BUFLEN, "pushsr\nsemi\n");
-                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             }
             if (function_list[codegen->context.function_index].modifier & REENTRANT) {
                 log_msg(LP_DEBUG, "Adding reentrant preamble");
                 snprintf(buffer, BUFLEN, "push r0\npush r1\npush r2\n");
-                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             }
             if (function_list[codegen->context.function_index].modifier & PERILOGUE) {
                 log_msg(LP_DEBUG, "Adding perilogue preamble");
                 snprintf(buffer, BUFLEN, "push r3\nmov r3, sp\n");
-                codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             }
             log_msg(LP_DEBUG, "Reserving static stack memory of %d bytes", function_list[codegen->context.function_index].stack_allocation);
             snprintf(buffer, BUFLEN, "sub sp, 0x%.4x\n", function_list[codegen->context.function_index].stack_allocation);
-            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
         }
         codegen->context.context = CT_FUNCTION_BODY;
     }
@@ -425,21 +634,21 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
         if (function_list[codegen->context.function_index].modifier & PERILOGUE) {
             log_msg(LP_DEBUG, "Adding perilogue postamble", function_list[codegen->context.function_index].stack_allocation);
             snprintf(buffer, BUFLEN, "mov sp, r3\npop r3\n");
-            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
         }
         if (function_list[codegen->context.function_index].modifier & REENTRANT) {
             log_msg(LP_DEBUG, "Adding reentrant postamble", function_list[codegen->context.function_index].stack_allocation);
             snprintf(buffer, BUFLEN, "pop r2\npop r1\npop r0\n");
-            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
         }
         if (function_list[codegen->context.function_index].modifier & ATOMIC) {
             log_msg(LP_DEBUG, "Adding atomic postamble", function_list[codegen->context.function_index].stack_allocation);
             snprintf(buffer, BUFLEN, "popsr\n");
-            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
         }
         log_msg(LP_DEBUG, "adding return");
         snprintf(buffer, BUFLEN, "ret\n");
-        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
         log_msg(LP_DEBUG, "Now in global context");
         codegen->context.context = CT_GLOBAL;
     }
@@ -464,6 +673,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                     stacktrace_panic();
                     stacktrace_free();
                 #endif
+                return;
             }
             // get value of expr2 to r1
             const IRParserToken_t* expr2 = node->child[2];
@@ -473,6 +683,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                     stacktrace_panic();
                     stacktrace_free();
                 #endif
+                return;
             }
             uint16_t* values;
             if (expr2->variant == 6) {
@@ -503,15 +714,16 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                     // expression is immediate
                     if (operation.operation_bytes - processed_bytes >= 2) {
                         snprintf(buffer, BUFLEN, "mov r1, 0x%.4x\n", values[index] & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     } else if (operation.operation_bytes - processed_bytes == 1) {
                         if (values[index] & 0xff00) {
                             log_msg(LP_WARNING, "operation in line %d uses more bytes in argument than the operation permits, last 8 bits will be truncated (0x%.4x -> 0x00%.2x)! [%s:%d]", operation.line, values[index], values[index] & 0x00ff, __FILE__, __LINE__);
                         }
                         snprintf(buffer, BUFLEN, "movb r1, 0x%.4x\n", values[index] & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 } else if (expr2->variant == 1) {
+                    // expression is composite (ex.: dereference)
                     const IRParserToken_t* expr2_1 = expr2->child[1];
                     if (expr2_1->variant == 5) {
                         // expression is variable dereference
@@ -525,14 +737,15 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                             #endif
                             return;
                         }
-                        snprintf(buffer, BUFLEN, "mov r0, [r3 + 0x%.4x]\n", (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        char* nc_modifier = (variable_list[variable_index].modifier & VOLATILE) ? "%" : "";
+                        snprintf(buffer, BUFLEN, "%smov r0, [r3 + 0x%.4x]\n", nc_modifier, (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         if (index > 0) {
                             snprintf(buffer, BUFLEN, "add r0, 0x%.4x\n", (2 * index) & 0xffff);
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
-                        snprintf(buffer, BUFLEN, "mov r1, [r0]\n");
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        snprintf(buffer, BUFLEN, "%smov r1, [r0]\n", nc_modifier);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     } else if (expr2_1->variant == 6) {
                         // expression is immediate dereference
                         int value = parse_immediate(expr2_1->child[0]->token.raw);
@@ -542,7 +755,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         } else if (operation.operation_bytes - processed_bytes == 1) {
                             snprintf(buffer, BUFLEN, "movb r1, [0x%.4x]\n", value & 0xffff);
                         }
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     } else if (expr2_1->variant == 8) {
                         // expression is label dereference
                         if (operation.operation_bytes - processed_bytes >= 2) {
@@ -550,7 +763,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         } else if (operation.operation_bytes - processed_bytes == 1) {
                             snprintf(buffer, BUFLEN, "movb r1, [%s]\n", expr2_1->child[0]->token.raw);
                         }
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 } else if (expr2->variant == 7) {
                     // expression is label
@@ -563,7 +776,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         return;
                     } 
                     snprintf(buffer, BUFLEN, "mov r1, %s\n", expr2->child[0]->token.raw);
-                    codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                    codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                 } else if (expr2->variant == 2) {
                     // expression is reference
                     const IRParserToken_t* expr2_1 = expr2->child[1];
@@ -580,7 +793,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                             return;
                         }
                         snprintf(buffer, BUFLEN, "lea r1, [r3 + 0x%.4x]\n", (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     } else if (expr2_1->variant == 6) {
                         // expression is immediate reference
                         log_msg(LP_ERROR, "Immediate rvalues cannot be referenced [%s:%d]", __FILE__, __LINE__);
@@ -595,31 +808,34 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         if (expr2_1_1->variant == 4) {
                             int value = parse_immediate(expr2_1_1->child[0]->token.raw);
                             snprintf(buffer, BUFLEN, "sub sp, 0x%.4x\nlea r1, [sp]\n", value);
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         } else if (expr2_1_1->variant == 3) {
                             variable_name = expr2_1_1->child[0]->token.raw;
                             variable_index = _ir_get_variable_index_from_name(variable_name, codegen->context.function_index, variable_list, variable_list_length);
-                            snprintf(buffer, BUFLEN, "mov r0, [r3 + 0x%.4x]\nmov r1, [r0]\nsub sp, r1\nlea r1, [sp]\n", (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                            char* nc_modifier = (variable_list[variable_index].modifier & VOLATILE) ? "%" : "";
+                            snprintf(buffer, BUFLEN, "%smov r0, [r3 + 0x%.4x]\nmov r1, [r0]\nsub sp, r1\nlea r1, [sp]\n", nc_modifier, (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
                     }
                 } else if (expr2->variant == 5) {
                     // expression is variable
                     variable_name = expr2->child[0]->token.raw;
                     variable_index = _ir_get_variable_index_from_name(variable_name, codegen->context.function_index, variable_list, variable_list_length);
+                    char* nc_modifier = (variable_list[variable_index].modifier & VOLATILE) ? "%" : "";
                     if (operation.operation_bytes - processed_bytes >= 2) {
                         if (variable_list[variable_index].modifier & STACK) {
-                            snprintf(buffer, BUFLEN, "mov r1, [r3 + 0x%.4x]\n", (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
+                            snprintf(buffer, BUFLEN, "%smov r1, [r3 + 0x%.4x]\n", nc_modifier, (2 * index - variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         } else if (variable_list[variable_index].modifier & REGISTER) {
-                            snprintf(buffer, BUFLEN, "mov r1, r2\n");
+                            snprintf(buffer, BUFLEN, "%smov r1, r2 \n", nc_modifier);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                        } else if (variable_list[variable_index].modifier & STATIC) {
+                            snprintf(buffer, BUFLEN, "%smov r1, [%s]\n", nc_modifier, variable_list[variable_index].static_name);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
                     } else if (operation.operation_bytes - processed_bytes == 1) {
-                        if (values[index] & 0xff00) {
-                            log_msg(LP_WARNING, "operation in line %d uses more bytes in argument than the operation permits, last 8 bits will be truncated (0x%.4x -> 0x00%.2x)! [%s:%d]", operation.line, values[index], values[index] & 0x00ff, __FILE__, __LINE__);
-                        }
                         if (variable_list[variable_index].modifier & STACK) {
-                            snprintf(buffer, BUFLEN, "mov r1, [r3 + 0x%.4x]\n", (-variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
+                            snprintf(buffer, BUFLEN, "%smovb r1, [r3 + 0x%.4x]\n", nc_modifier, (2 * index - variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
                         } else if (variable_list[variable_index].modifier & REGISTER) {
                             log_msg(LP_ERROR, "Register variable may not be used as rvalue on non 2 operation bytes, got %d operation bytes instead [%s:%d]", operation.operation_bytes, __FILE__, __LINE__);
                             #ifdef STACKTRACE_SAFEGUARD
@@ -628,7 +844,7 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                             #endif
                             return;
                         }
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 }
 
@@ -639,7 +855,19 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                     variable_index = _ir_get_variable_index_from_name(variable_name, codegen->context.function_index, variable_list, variable_list_length);
                     if (variable_list[variable_index].modifier & STACK) {
                         snprintf(buffer, BUFLEN, "lea r0, [r3 + 0x%.4x]\n", (2 * index - variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                    } else if (variable_list[variable_index].modifier & STATIC) {
+                        if (codegen->context.function_index == -1) {
+                            log_msg(LP_ERROR, "Static variable (\"%s\") may only have at most ONE assignment at file-local scope [%s:%d]", variable_name, __FILE__, __LINE__);
+                            #ifdef STACKTRACE_SAFEGUARD
+                                stacktrace_panic();
+                                stacktrace_free();
+                            #endif
+                            return;
+                        } else {
+                            snprintf(buffer, BUFLEN, "mov r0, .__static_%s_%s_%s\n", codegen->filename, &function_list[codegen->context.function_index].name[1], variable_name);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                        }
                     }
                 } else if (expr1->variant == 1) {
                     // expression is dereference
@@ -649,12 +877,12 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         variable_name = expr1_1->child[0]->token.raw;
                         variable_index = _ir_get_variable_index_from_name(variable_name, codegen->context.function_index, variable_list, variable_list_length);
                         snprintf(buffer, BUFLEN, "mov r0, [r3 + 0x%.4x]\n", (2 * index - variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     } else if (expr1_1->variant == 6) {
                         // expression is variable dereference
                         int value = parse_immediate(expr1_1->child[0]->token.raw);
                         snprintf(buffer, BUFLEN, "mov r0, 0x%.4x\n", value & 0xffff);
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 } else if (expr1->variant == 6) {
                     log_msg(LP_ERROR, "lvalue may not be an immediate, at line %d [%s:%d]", expr1->child[0]->token.line, __FILE__, __LINE__);
@@ -666,19 +894,45 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                 }
 
                 if ((int) operation.operation->token.type == IR_PAR_ASSIGN) {
-                    if (variable_list[variable_index].modifier & STACK) {
+                    if (variable_list[variable_index].modifier & (STACK | STATIC)) {
+                        char* nc_modifier = (variable_list[variable_index].modifier & VOLATILE) ? "%" : "";
                         if (operation.operation_bytes - processed_bytes >= 2) {
-                            snprintf(buffer, BUFLEN, "mov [r0], r1\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                            snprintf(buffer, BUFLEN, "%smov [r0], r1\n", nc_modifier);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         } else if (operation.operation_bytes - processed_bytes == 1) {
-                            snprintf(buffer, BUFLEN, "movb [r0], r1\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
-                        } else {
-                            log_msg(LP_CRITICAL, "IMPOSSIBLE!");
+                            snprintf(buffer, BUFLEN, "%smovb [r0], r1\n", nc_modifier);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
                     } else if (variable_list[variable_index].modifier & REGISTER) {
                         snprintf(buffer, BUFLEN, "mov r2, r1\n");
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->index, buffer);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                    }
+                } else if ((int) operation.operation->token.type == IR_LEX_INTEGER_PLUS_EQUAL || 
+                           (int) operation.operation->token.type == IR_LEX_INTEGER_MINUS_EQUAL) {
+                    char* opc;
+                    switch (operation.operation->token.type) {
+                        case IR_LEX_INTEGER_PLUS_EQUAL:
+                            opc = (processed_bytes == 0) ? "add" : "adc";
+                            break;
+                        case IR_LEX_INTEGER_MINUS_EQUAL:
+                            opc = (processed_bytes == 0) ? "sub" : "sbc";
+                            break;
+                        default:
+                            log_msg(LP_CRITICAL, "IMPOSSIBLE! [%s:%d]", __FILE__, __LINE__);
+                            break;
+                    }
+                    char* nc_modifier = (variable_list[variable_index].modifier & VOLATILE) ? "%" : "";
+                    if (variable_list[variable_index].modifier & (STACK | STATIC)) {
+                        if (operation.operation_bytes - processed_bytes >= 2) {
+                            snprintf(buffer, BUFLEN, "%s%s [r0], r1\n", nc_modifier, opc);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                        } else if (operation.operation_bytes - processed_bytes == 1) {
+                            snprintf(buffer, BUFLEN, "%sadc r1, [r0]\n%smovb [r0], r1\n", nc_modifier, nc_modifier);
+                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                        }
+                    } else if (variable_list[variable_index].modifier & REGISTER) {
+                        snprintf(buffer, BUFLEN, "%s%s r2, r1\n", nc_modifier, opc);
+                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 }
 
@@ -700,6 +954,31 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
     return;
 }
 
+void ir_datagen(IRParserToken_t** roots, CodeGen_t* const codegen, const int parser_root_count, const Variable_t* const variable_list, const int variable_list_length, const Function_t* const function_list, const int function_list_lenght) {
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_mark("[%s:%d] char* ir_datagen(IRParserToken_t** roots=%p, int parser_root_count=%d, const Variable_t* variable_list=%p, const int variable_list_length=%d, const Function_t* function_list=%p, const int function_list_lenght=%d)", __FILE__, __LINE__, roots, parser_root_count, variable_list, variable_list_length, function_list, function_list_lenght);
+    #endif
+    // Context object, to keep track of stuff like, are we in a function, or outside, function modifiers, and whatnot
+    // TODO
+
+    {char* text = ".data\n";
+    codegen->data = append_to_output(codegen->data, &codegen->data_index, text);}
+    codegen->context.function_index = -1;
+
+    for (int i = 0; i < parser_root_count; i++) {
+        // do recursion here, keeping context through pointer
+        _datagen_recurse(roots[i], roots, parser_root_count, codegen, variable_list, variable_list_length, function_list, function_list_lenght);
+    }
+
+    (void) roots;
+    (void) parser_root_count;
+
+    #ifdef STACKTRACE_SAFEGUARD
+        stacktrace_free();
+    #endif
+    return;
+}
+
 void ir_codegen(IRParserToken_t** roots, CodeGen_t* codegen, int parser_root_count, const Variable_t* variable_list, const int variable_list_length, const Function_t* function_list, const int function_list_lenght) {
     #ifdef STACKTRACE_SAFEGUARD
         stacktrace_mark("[%s:%d] char* ir_codegen(IRParserToken_t** roots=%p, int parser_root_count=%d, const Variable_t* variable_list=%p, const int variable_list_length=%d, const Function_t* function_list=%p, const int function_list_lenght=%d)", __FILE__, __LINE__, roots, parser_root_count, variable_list, variable_list_length, function_list, function_list_lenght);
@@ -707,8 +986,8 @@ void ir_codegen(IRParserToken_t** roots, CodeGen_t* codegen, int parser_root_cou
     // Context object, to keep track of stuff like, are we in a function, or outside, function modifiers, and whatnot
     // TODO
 
-    {char* text = "call .main\nhlt\n";
-    codegen->assembly = append_to_output(codegen->assembly, &codegen->index, text);}
+    {char* text = "call .main\nhlt\n.code\n";
+    codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, text);}
 
     for (int i = 0; i < parser_root_count; i++) {
         // do recursion here, keeping context through pointer
@@ -974,42 +1253,18 @@ char* ir_compile(char* source, long source_length, const char* const source_iden
     CodeGen_t codegen = {
         .assembly = NULL, 
         .data = NULL, 
-        .filename = sanitized_filename, 
         .assembly_index = 0ULL, 
         .data_index = 0ULL, 
+        .filename = sanitized_filename, 
         .allocated = 0, 
-        .index = 0, 
         .context = (CodeGenContext_t) {0}, 
         .tmp = 0
     };
 
-    char buffer[256];
-    snprintf(buffer, 256, ".data\n");
-    codegen.data = append_to_output(codegen.data, &codegen.data_index, buffer);
-
 
     // TODO: We need a seperate recursive compiler pass, that JUST collects and defines the static variables. 
     // This here has to go...  
-
-    // Collect all static variables
-    for (int i = 0; i < variable_list_length; i++) {
-        if (variable_list[i].modifier & STATIC) {
-            const int function_index = variable_list[i].scope_index;
-            if (variable_list[i].scope_index == -1) {
-                // file-global scope
-                snprintf(buffer, 256, ".__static_%s_%s\n", sanitized_filename, variable_list[i].name);
-                codegen.data = append_to_output(codegen.data, &codegen.data_index, buffer);
-                snprintf(buffer, 256, ".reserve 0x%.4x\n", variable_list[i].size);
-                codegen.data = append_to_output(codegen.data, &codegen.data_index, buffer);
-            } else {
-                // function local scope
-                snprintf(buffer, 256, ".__static_%s_%s_%s\n", sanitized_filename, &function_list[function_index].name[1], variable_list[i].name);
-                codegen.data = append_to_output(codegen.data, &codegen.data_index, buffer);
-                snprintf(buffer, 256, ".reserve 0x%.4x\n", variable_list[i].size);
-                codegen.data = append_to_output(codegen.data, &codegen.data_index, buffer);
-            }
-        }
-    }
+    ir_datagen(parse, &codegen, parser_root_count, variable_list, variable_list_length, function_list, function_list_lenght);
 
     if (error) {
         #ifdef STACKTRACE_SAFEGUARD

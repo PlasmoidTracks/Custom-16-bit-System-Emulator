@@ -606,6 +606,10 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                     stacktrace_free();
                 #endif
                 return;
+            } else if (!(function_list[function_index].modifier & (GLOBAL | FILELOCAL | LOCAL))) {
+                log_msg(LP_WARNING, "Function scope omitted, setting to file-local by default [%s:%d]", __FILE__, __LINE__);
+                snprintf(buffer, BUFLEN, "%s_%s\n", function_list[codegen->context.function_index].name, codegen->filename);
+                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
             }
 
             if (function_list[codegen->context.function_index].modifier & ATOMIC) {

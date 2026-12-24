@@ -1547,6 +1547,8 @@ Instruction_t* assembler_parse_expression(Expression_t* expression, int expressi
                 expression_index ++;
                 continue;
             } else if (expression[expression_index].type == EXPR_STORE_ADDRESS) {
+                stashed_address = byte_index;
+                instruction[instruction_index].address = byte_index;
                 instruction[instruction_index].is_address = 1;
                 
                 instruction_index ++;
@@ -1560,8 +1562,9 @@ Instruction_t* assembler_parse_expression(Expression_t* expression, int expressi
                 expression_index ++;
                 continue;
             } else if (expression[expression_index].type == EXPR_RESTORE_ADDRESS) {
+                instruction[instruction_index].address = stashed_address;
                 instruction[instruction_index].is_address = 1;
-                
+
                 instruction_index ++;
 
                 while (instruction_index >= allocated_instructions) {

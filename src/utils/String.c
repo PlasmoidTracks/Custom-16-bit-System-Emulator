@@ -297,7 +297,7 @@ uint16_t* parse_arbitrary_large_value(const char text[], optional int* word_coun
     if (length < 1) {return NULL;}
 
     int parsed_value = parse_immediate(text);
-    if ((unsigned) parsed_value <= 0xffff || (parsed_value < 0 && parsed_value >= -(0x8000))) {
+    if ((unsigned) parsed_value <= 0xffff || (!(parsed_value & ~0xffff) && parsed_value < 0 && parsed_value >= -(0x8000))) {
         uint16_t* word = calloc(1, sizeof(uint16_t));  // last entry is NULL
         word[0] = parsed_value;
         if (word_count) {*word_count = 1;}

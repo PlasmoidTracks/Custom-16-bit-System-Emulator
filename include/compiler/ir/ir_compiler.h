@@ -81,6 +81,8 @@ typedef struct {
     char* name;
     int scope_index;        // same as the variables scope_index for identification/linking purposes
     int stack_allocation;   // number of bytes function statically allocates on stack
+    int label_count;        // a running counter which increments on every label used, 
+                            // to make sure every label is unique and avoids using hashes for unique names
     // epilogue size (how many bytes in the epilogue ends and function body starts)
     // memory layout...?
 } Function_t;
@@ -127,7 +129,7 @@ extern void ir_prepass_variable(IRParserToken_t* AST, Variable_t** variable_list
 
 extern void ir_prepass_function(IRParserToken_t* AST, Function_t** function_list_ptr, int* function_list_length_ptr, int* scope_index_ptr);
 
-extern void ir_codegen(IRParserToken_t** roots, CodeGen_t* codegen, int parser_root_count, const Variable_t* variable_list, const int variable_list_lenght, const Function_t* function_list, const int function_list_lenght);
+extern void ir_codegen(IRParserToken_t** roots, CodeGen_t* codegen, int parser_root_count, const Variable_t* variable_list, const int variable_list_lenght, Function_t* function_list, const int function_list_lenght);
 
 extern char* ir_compile(char* source, long source_length, const char* const source_identifier, IRCompileOption_t options);
 

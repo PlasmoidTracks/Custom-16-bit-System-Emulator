@@ -77,13 +77,13 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     MULF,       // mulf dest, src   :: dest = dest * src (float16)
     DIVF,       // divf dest, src   :: dest = dest / src (float16)
 
-    // Arithmetic Float Operations
+    // Arithmetic BFloat Operations
     ADDD,       // addd dest, src   :: dest = dest + src (bfloat16) [add] [d]ouble
     SUBD,       // subd dest, src   :: dest = dest - src (bfloat16)
     MULD,       // muld dest, src   :: dest = dest * src (bfloat16)
     DIVD,       // divd dest, src   :: dest = dest / src (bfloat16)
 
-    // Arithmetic Float Operations
+    // Arithmetic Flint Operations
     ADDL,       // addf dest, src   :: dest = dest + src (fint16)   [add] [l]ong
     SUBL,       // subf dest, src   :: dest = dest - src (fint16)
     MULL,       // mulf dest, src   :: dest = dest * src (fint16)

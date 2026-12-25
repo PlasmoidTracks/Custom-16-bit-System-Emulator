@@ -66,7 +66,7 @@ char* disassembler_decompile_single_instruction(uint8_t* binary, int* binary_ind
     }
 
     if (instruction >= INSTRUCTION_COUNT) {
-        log_msg(LP_ERROR, "Disassembler: Unknown instruction [%.2x] [%s:%d]", instruction, __FILE__, __LINE__);
+        log_msg(LP_ERROR, "Disassembler: Unknown instruction [0x%.2x] [%s:%d]", instruction, __FILE__, __LINE__);
         if (valid_instruction) *valid_instruction = 0;
         #ifdef STACKTRACE_SAFEGUARD
             stacktrace_free();    

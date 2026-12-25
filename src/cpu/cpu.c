@@ -1280,6 +1280,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced + (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced + (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1288,6 +1289,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced - (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((int32_t) cpu->intermediate.data_address_reduced - (int32_t) cpu->intermediate.data_address_extended) < 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1312,6 +1314,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced + 1;
                         cpu->regs.sr.AO = cpu->intermediate.result == 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1320,6 +1323,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = cpu->intermediate.data_address_reduced - 1;
                         cpu->regs.sr.AO = cpu->intermediate.result == 0xffff;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1329,6 +1333,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int16_t) 0x7fff) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1339,6 +1344,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int32_t)((int16_t) 0x7fff)) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1349,6 +1355,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < (int32_t)((int16_t) 0x8000)) ? 0x8000 : ((tmp > (int16_t) 0x7fff) ? 0x7fff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1359,6 +1366,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = 0;
+                        cpu->regs.sr.LSC = 0;
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1369,6 +1377,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = 0;
+                        cpu->regs.sr.LSC = 0;
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1379,6 +1388,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (tmp < 0) ? 0 : ((tmp > 0xffff) ? 0xffff : tmp);
                         cpu->regs.sr.AO = 0;
                         cpu->regs.sr.SC = 0;
+                        cpu->regs.sr.LSC = 0;
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1388,6 +1398,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced * (int16_t) cpu->intermediate.data_address_extended;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced * (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1397,10 +1408,12 @@ void cpu_clock(CPU_t* cpu) {
                             cpu->intermediate.result = 0;
                             cpu->regs.sr.AO = 1;
                             cpu->regs.sr.SC = 1;
+                            cpu->regs.sr.LSC = 1;
                         } else {
                             cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced / (int16_t) cpu->intermediate.data_address_extended;
                             cpu->regs.sr.AO = 0;
                             cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                            cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         }
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
@@ -1410,6 +1423,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced + (int16_t) cpu->intermediate.data_address_extended + cpu->regs.sr.AO;
                         cpu->regs.sr.AO = ((uint32_t) cpu->intermediate.data_address_reduced + (uint32_t) cpu->intermediate.data_address_extended) > 0xffff;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1418,6 +1432,7 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->intermediate.result = (int16_t) cpu->intermediate.data_address_reduced - (int16_t) cpu->intermediate.data_address_extended - cpu->regs.sr.AO;
                         cpu->regs.sr.AO = ((int32_t) cpu->intermediate.data_address_reduced - (int32_t) cpu->intermediate.data_address_extended) < 0;
                         cpu->regs.sr.SC = ((int16_t) cpu->intermediate.data_address_reduced & 0x8000) != ((int16_t) cpu->intermediate.result & 0x8000);
+                        cpu->regs.sr.LSC = ((int16_t) cpu->intermediate.data_address_reduced & 0x0080) != ((int16_t) cpu->intermediate.result & 0x0080);
                         cpu->state = CS_WRITEBACK_LOW;
                         goto CS_WRITEBACK_LOW;
                         break;
@@ -1583,6 +1598,24 @@ void cpu_clock(CPU_t* cpu) {
                         cpu->state = CS_FETCH_INSTRUCTION;
                         goto CS_FETCH_INSTRUCTION;
                         break;
+                
+                    case JLSC:
+                        if (cpu->regs.sr.LSC) {
+                            cpu->regs.pc = cpu->intermediate.data_address_extended;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+                    
+                    case JNLSC:
+                        if (!cpu->regs.sr.LSC) {
+                            cpu->regs.pc = cpu->intermediate.data_address_extended;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
 
                     case CLZ:
                         cpu->regs.sr.Z = 0;
@@ -1711,14 +1744,28 @@ void cpu_clock(CPU_t* cpu) {
                         break;
 
                     case CLSC:
-                        cpu->regs.sr.MI = 0;
+                        cpu->regs.sr.SC = 0;
                         cpu->instruction ++;
                         cpu->state = CS_FETCH_INSTRUCTION;
                         goto CS_FETCH_INSTRUCTION;
                         break;
 
                     case SESC:
-                        cpu->regs.sr.MI = 1;
+                        cpu->regs.sr.SC = 1;
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+
+                    case CLLSC:
+                        cpu->regs.sr.LSC = 0;
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+
+                    case SELSC:
+                        cpu->regs.sr.LSC = 1;
                         cpu->instruction ++;
                         cpu->state = CS_FETCH_INSTRUCTION;
                         goto CS_FETCH_INSTRUCTION;
@@ -1904,6 +1951,24 @@ void cpu_clock(CPU_t* cpu) {
                     
                     case RJNSC:
                         if (!cpu->regs.sr.SC) {
+                            cpu->regs.pc += (int16_t) cpu->intermediate.data_address_extended;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+                    
+                    case RJLSC:
+                        if (cpu->regs.sr.LSC) {
+                            cpu->regs.pc += (int16_t) cpu->intermediate.data_address_extended;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+                    
+                    case RJNLSC:
+                        if (!cpu->regs.sr.LSC) {
                             cpu->regs.pc += (int16_t) cpu->intermediate.data_address_extended;
                         }
                         cpu->instruction ++;
@@ -2152,6 +2217,30 @@ void cpu_clock(CPU_t* cpu) {
 
                     case CMOVNSC:
                         if (!cpu->regs.sr.SC) {
+                            cpu->intermediate.result = cpu->intermediate.data_address_extended;
+                            cpu->state = CS_WRITEBACK_LOW;
+                            goto CS_WRITEBACK_LOW;
+                            break;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+
+                    case CMOVLSC:
+                        if (cpu->regs.sr.LSC) {
+                            cpu->intermediate.result = cpu->intermediate.data_address_extended;
+                            cpu->state = CS_WRITEBACK_LOW;
+                            goto CS_WRITEBACK_LOW;
+                            break;
+                        }
+                        cpu->instruction ++;
+                        cpu->state = CS_FETCH_INSTRUCTION;
+                        goto CS_FETCH_INSTRUCTION;
+                        break;
+
+                    case CMOVNLSC:
+                        if (!cpu->regs.sr.LSC) {
                             cpu->intermediate.result = cpu->intermediate.data_address_extended;
                             cpu->state = CS_WRITEBACK_LOW;
                             goto CS_WRITEBACK_LOW;

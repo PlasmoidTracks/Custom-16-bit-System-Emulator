@@ -37,6 +37,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     JNMI,       // jnmi dest        :: if MI == 0, dest -> pc                   [J]ump [N]ot [M]asked [I]nterrupt
     JSC,        // jsc dest         :: if SC == 1, dest -> pc
     JNSC,       // jnsc dest        :: if SC == 0, dest -> pc                   [J]ump [N]ot [S]ign [C]hange
+    JLSC,       // jlsc dest        :: if LSC == 1, dest -> pc
+    JNLSC,      // jnlsc dest       :: if LSC == 0, dest -> pc                  [J]ump [N]ot [L]ower [S]ign [C]hange
 
     CALL,       // call dest        :: sp -= 2; pc -> [sp]; dest -> pc
     RET,        // ret              :: [sp] -> pc; sp += 2
@@ -119,6 +121,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     SEMI,       // set MI bit
     CLSC,       // clear SC bit
     SESC,       // set SC bit
+    CLLSC,       // clear LSC bit
+    SELSC,       // set LSC bit
 
     // Conditional Operations
     CMOVZ,      // cmovXX dest, src    :: if Z=1 {src -> dest}
@@ -141,6 +145,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     CMOVNMI,    // cmovXX dest, src    :: if MI=1 {src -> dest}
     CMOVSC,     // cmovXX dest, src    :: if SC=0 {src -> dest}
     CMOVNSC,    // cmovXX dest, src    :: if SC=1 {src -> dest}
+    CMOVLSC,     // cmovXX dest, src    :: if SC=0 {src -> dest}
+    CMOVNLSC,    // cmovXX dest, src    :: if SC=1 {src -> dest}
     
     // Other
     INT,        // int dest         :: trigger [int]errupt; mem[SEGMENT_IRQ_TABLE + dest] -> pc
@@ -178,6 +184,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     RJNMI,       // rjnmi value     :: if MI == 0, pc + value -> pc
     RJSC,        // rjsc value      :: if SC == 1, pc + value -> pc
     RJNSC,       // rjnsc value     :: if SC == 0, pc + value -> pc
+    RJLSC,        // rjsc value      :: if SC == 1, pc + value -> pc
+    RJNLSC,       // rjnsc value     :: if SC == 0, pc + value -> pc
 
     RCALL,       // rcall value     :: sp -= 2; pc -> [sp]; pc + value -> pc
 

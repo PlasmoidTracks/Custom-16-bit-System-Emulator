@@ -33,6 +33,8 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [JNMI] = {JNMI, "jnmi", 1, 0, 1, 0},
     [JSC] = {JSC, "jsc", 1, 0, 1, 0},
     [JNSC] = {JNSC, "jnsc", 1, 0, 1, 0},
+    [JLSC] = {JLSC, "jlsc", 1, 0, 1, 0},
+    [JNLSC] = {JNLSC, "jnlsc", 1, 0, 1, 0},
 
     [CALL] = {CALL, "call", 1, 0, 1, 0},
     [RET] = {RET, "ret", 0, 0, 1, 0},
@@ -125,6 +127,8 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [SEMI] = {SEMI, "semi", 0, 0, 0, 0},
     [CLSC] = {CLSC, "clsc", 0, 0, 0, 0},
     [SESC] = {SESC, "sesc", 0, 0, 0, 0},
+    [CLLSC] = {CLLSC, "cllsc", 0, 0, 0, 0},
+    [SELSC] = {SELSC, "selsc", 0, 0, 0, 0},
 
     // Conditional Operations
     [CMOVZ] = {CMOVZ, "cmovz", 2, 0, 0, 0},
@@ -147,6 +151,8 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [CMOVNMI] = {CMOVNMI, "cmovnmi", 2, 0, 0, 0},
     [CMOVSC] = {CMOVSC, "cmovsc", 2, 0, 0, 0},
     [CMOVNSC] = {CMOVNSC, "cmovnsc", 2, 0, 0, 0},
+    [CMOVLSC] = {CMOVLSC, "cmovlsc", 2, 0, 0, 0},
+    [CMOVNLSC] = {CMOVNLSC, "cmovnlsc", 2, 0, 0, 0},
 
 
     [MOVB] = {MOVB, "movb", 2, 0, 0, 0}, 
@@ -175,6 +181,8 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [RJNMI] = {RJNMI, "rjnmi", 1, 0, 1, 1},
     [RJSC] = {RJSC, "rjsc", 1, 0, 1, 1},
     [RJNSC] = {RJNSC, "rjnsc", 1, 0, 1, 1},
+    [RJLSC] = {RJLSC, "rjsc", 1, 0, 1, 1},
+    [RJNLSC] = {RJNLSC, "rjnsc", 1, 0, 1, 1},
 
     [RCALL] = {RCALL, "rcall", 1, 0, 1, 1},
 

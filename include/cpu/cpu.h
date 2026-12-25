@@ -138,10 +138,11 @@ typedef struct CPU_t {
                 uint16_t AO : 1;                            // [A]rithmetic [O]verflow
                 uint16_t MI : 1;                            // [M]ask [I]nterrupts          (when set, hardware interrupts from the bus will be ignored)
                 uint16_t SC : 1;                            // [S]ign [C]hange
+                uint16_t LSC : 1;                           // [L]ower [S]ign [C]hange      (sign change of lower 8 bits)
                 // internal
                 uint16_t NC : 1;                            // [N]o [C]ache                         (internal flag ONLY, no user control, skips caching for instruction)
                 uint16_t MNI : 1;                           // [M]ask [N]onmaskable [I]nterrupts    (internal flag ONLY, no user control, this is for cpu cycle management)
-                uint16_t reserved : 6;                      // Ensures correct size
+                uint16_t reserved : 3;                      // Ensures correct size
             };
         } sr;
     } regs;

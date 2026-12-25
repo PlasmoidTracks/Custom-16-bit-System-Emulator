@@ -726,8 +726,8 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         }
                         snprintf(buffer, BUFLEN, "movb r1, 0x%.4x\n", values[index] & 0xffff);
                         codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                        snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
-                        codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                        //snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
+                        //codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                     }
                 } else if (expr2->variant == 1) {
                     // expression is composite (ex.: dereference)
@@ -763,8 +763,8 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         } else if (operation.operation_bytes - processed_bytes == 1) {
                             snprintf(buffer, BUFLEN, "movb r1, [0x%.4x]\n", value & 0xffff);
                             codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                            snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                            //snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
+                            //codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
                     } else if (expr2_1->variant == 8) {
                         // expression is label dereference
@@ -774,8 +774,8 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         } else if (operation.operation_bytes - processed_bytes == 1) {
                             snprintf(buffer, BUFLEN, "movb r1, [%s]\n", expr2_1->child[0]->token.raw);
                             codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                            snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                            //snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
+                            //codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
                     }
                 } else if (expr2->variant == 7) {
@@ -850,8 +850,8 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         if (variable_list[variable_index].modifier & STACK) {
                             snprintf(buffer, BUFLEN, "%smovb r1, [r3 + 0x%.4x]\n", nc_modifier, (2 * index - variable_list[variable_index].offset - variable_list[variable_index].size) & 0xffff);
                             codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                            snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                            //snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
+                            //codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         } else if (variable_list[variable_index].modifier & REGISTER) {
                             log_msg(LP_ERROR, "Register variable may not be used as rvalue on non 2 operation bytes, got %d operation bytes instead [%s:%d]", operation.operation_bytes, __FILE__, __LINE__);
                             #ifdef STACKTRACE_SAFEGUARD
@@ -862,8 +862,8 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                         } else if (variable_list[variable_index].modifier & STATIC) {
                             snprintf(buffer, BUFLEN, "%smovb r1, [%s + 0x%.4x]\n", nc_modifier, variable_list[variable_index].static_name, processed_bytes);
                             codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                            snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
-                            codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                            //snprintf(buffer, BUFLEN, "and r1, 0x00ff\n");
+                            //codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                         }
                     }
                 }
@@ -970,13 +970,15 @@ static void _codegen_recurse(IRParserToken_t* node, CodeGen_t* codegen, const Va
                             // in other words, if 0x8000 - r1 <= [r0]
                             // WE NEED TO DIFFERENTIATE BETWEEN 2-byte and 1-byte OPERATION!
                             if (operation.operation_bytes - processed_bytes == 2) {
-                                snprintf(buffer, BUFLEN, "tst [r0]\njnl .label_%s_%x\n", &(function_list[codegen->context.function_index].name[1]), function_list[codegen->context.function_index].label_count);
+                                snprintf(buffer, BUFLEN, "jnsc .label_%s_%x\n", &(function_list[codegen->context.function_index].name[1]), function_list[codegen->context.function_index].label_count);
                                 codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
-                                snprintf(buffer, BUFLEN, "push r0\nmov r0, [r0]\nsub r0, r1\ntst r0\npop r0\ncmovnl [r0], 0x7fff\n");
+                                snprintf(buffer, BUFLEN, "mov [r0], 0x7fff\n");
                                 codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                             } else if (operation.operation_bytes - processed_bytes == 1) {
                                 // in the 1-byte case, we just need to compare with 0x0080, thats it!
-                                snprintf(buffer, BUFLEN, "cmp r1, 0x0080\njl .label_%s_%x\nmovb [r0], 0x007f\n", &(function_list[codegen->context.function_index].name[1]), function_list[codegen->context.function_index].label_count);
+                                snprintf(buffer, BUFLEN, "jnlsc .label_%s_%x\n", &(function_list[codegen->context.function_index].name[1]), function_list[codegen->context.function_index].label_count);
+                                codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
+                                snprintf(buffer, BUFLEN, "movb [r0], 0x007f\n");
                                 codegen->assembly = append_to_output(codegen->assembly, &codegen->assembly_index, buffer);
                             }
                             // TODO: SKIP if not overflow!!!

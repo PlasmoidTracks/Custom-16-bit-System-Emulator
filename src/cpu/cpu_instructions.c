@@ -29,28 +29,13 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [JNLL] = {JNLL, "jnll", 1, 0, 1, 0},
     [JAO] = {JAO, "jao", 1, 0, 1, 0},
     [JNAO] = {JNAO, "jnao", 1, 0, 1, 0},
+    [JMI] = {JMI, "jmi", 1, 0, 1, 0},
+    [JNMI] = {JNMI, "jnmi", 1, 0, 1, 0},
+    [JSC] = {JSC, "jsc", 1, 0, 1, 0},
+    [JNSC] = {JNSC, "jnsc", 1, 0, 1, 0},
+
     [CALL] = {CALL, "call", 1, 0, 1, 0},
     [RET] = {RET, "ret", 0, 0, 1, 0},
-
-    // Relative Jumps and Calls
-    [RJMP] = {RJMP, "rjmp", 1, 0, 1, 1},
-    [RJZ] = {RJZ, "rjz", 1, 0, 1, 1},
-    [RJNZ] = {RJNZ, "rjnz", 1, 0, 1, 1},
-    [RJFZ] = {RJFZ, "rjfz", 1, 0, 1, 1},
-    [RJNFZ] = {RJNFZ, "rjnfz", 1, 0, 1, 1},
-    [RJL] = {RJL, "rjl", 1, 0, 1, 1},
-    [RJNL] = {RJNL, "rjnl", 1, 0, 1, 1},
-    [RJUL] = {RJUL, "rjul", 1, 0, 1, 1},
-    [RJNUL] = {RJNUL, "rjnul", 1, 0, 1, 1},
-    [RJFL] = {RJFL, "rjfl", 1, 0, 1, 1},
-    [RJNFL] = {RJNFL, "rjnfl", 1, 0, 1, 1},
-    [RJDL] = {RJDL, "rjdl", 1, 0, 1, 1},
-    [RJNDL] = {RJNDL, "rjndl", 1, 0, 1, 1},
-    [RJLL] = {RJLL, "rjll", 1, 0, 1, 1},
-    [RJNLL] = {RJNLL, "rjnll", 1, 0, 1, 1},
-    [RJAO] = {RJAO, "rjao", 1, 0, 1, 1},
-    [RJNAO] = {RJNAO, "rjnao", 1, 0, 1, 1},
-    [RCALL] = {RCALL, "rcall", 1, 0, 1, 1},
 
     // Arithmetic Integer Operations
     [ADD] = {ADD, "add", 2, 0, 0, 0},
@@ -138,6 +123,8 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [SEAO] = {SEAO, "seao", 0, 0, 0, 0},
     [CLMI] = {CLMI, "clmi", 0, 0, 0, 0},
     [SEMI] = {SEMI, "semi", 0, 0, 0, 0},
+    [CLSC] = {CLSC, "clsc", 0, 0, 0, 0},
+    [SESC] = {SESC, "sesc", 0, 0, 0, 0},
 
     // Conditional Operations
     [CMOVZ] = {CMOVZ, "cmovz", 2, 0, 0, 0},
@@ -158,11 +145,38 @@ const CPU_INSTRUCTION_ENCODING_t instruction_encoding[INSTRUCTION_COUNT] = {
     [CMOVNAO] = {CMOVNAO, "cmovnao", 2, 0, 0, 0},
     [CMOVMI] = {CMOVMI, "cmovmi", 2, 0, 0, 0},
     [CMOVNMI] = {CMOVNMI, "cmovnmi", 2, 0, 0, 0},
+    [CMOVSC] = {CMOVSC, "cmovsc", 2, 0, 0, 0},
+    [CMOVNSC] = {CMOVNSC, "cmovnsc", 2, 0, 0, 0},
 
 
     [MOVB] = {MOVB, "movb", 2, 0, 0, 0}, 
     [PUSHB] = {PUSHB, "pushb", 1, 0, 0, 0}, 
     [POPB] = {POPB, "popb", 1, 1, 0, 0}, 
+
+    // Relative Jumps and Calls
+    [RJMP] = {RJMP, "rjmp", 1, 0, 1, 1},
+    [RJZ] = {RJZ, "rjz", 1, 0, 1, 1},
+    [RJNZ] = {RJNZ, "rjnz", 1, 0, 1, 1},
+    [RJFZ] = {RJFZ, "rjfz", 1, 0, 1, 1},
+    [RJNFZ] = {RJNFZ, "rjnfz", 1, 0, 1, 1},
+    [RJL] = {RJL, "rjl", 1, 0, 1, 1},
+    [RJNL] = {RJNL, "rjnl", 1, 0, 1, 1},
+    [RJUL] = {RJUL, "rjul", 1, 0, 1, 1},
+    [RJNUL] = {RJNUL, "rjnul", 1, 0, 1, 1},
+    [RJFL] = {RJFL, "rjfl", 1, 0, 1, 1},
+    [RJNFL] = {RJNFL, "rjnfl", 1, 0, 1, 1},
+    [RJDL] = {RJDL, "rjdl", 1, 0, 1, 1},
+    [RJNDL] = {RJNDL, "rjndl", 1, 0, 1, 1},
+    [RJLL] = {RJLL, "rjll", 1, 0, 1, 1},
+    [RJNLL] = {RJNLL, "rjnll", 1, 0, 1, 1},
+    [RJAO] = {RJAO, "rjao", 1, 0, 1, 1},
+    [RJNAO] = {RJNAO, "rjnao", 1, 0, 1, 1},
+    [RJMI] = {RJMI, "rjmi", 1, 0, 1, 1},
+    [RJNMI] = {RJNMI, "rjnmi", 1, 0, 1, 1},
+    [RJSC] = {RJSC, "rjsc", 1, 0, 1, 1},
+    [RJNSC] = {RJNSC, "rjnsc", 1, 0, 1, 1},
+
+    [RCALL] = {RCALL, "rcall", 1, 0, 1, 1},
 
     // Cache Operations
     [INV] = {INV, "inv", 0, 0, 0, 0},

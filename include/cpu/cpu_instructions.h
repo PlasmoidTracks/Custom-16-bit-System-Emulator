@@ -15,7 +15,6 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     POPSR,      // [pop] [s]tatus [r]eg     :: [sp] -> sr; sp += 2
     LEA,        // lea dest, [src]          :: address of src -> dest           [L]oad [E]ffective [A]ddress
 
-
     // Jumps and Calls
     JMP,        // jmp dest         :: dest -> pc                               [J]u[MP]
     JZ,         // jz dest          :: if Z == 1, dest -> pc                    [J]ump [Z]ero
@@ -34,30 +33,13 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     JNLL,       // rjnfl value     :: if FL == 0, pc + value -> pc
     JAO,        // jao dest         :: if AO == 1, dest -> pc
     JNAO,       // jnao dest        :: if AO == 0, dest -> pc                   [J]ump [N]ot [A]rithmetic [O]verflow
+    JMI,        // jmi dest         :: if MI == 1, dest -> pc
+    JNMI,       // jnmi dest        :: if MI == 0, dest -> pc                   [J]ump [N]ot [M]asked [I]nterrupt
+    JSC,        // jsc dest         :: if SC == 1, dest -> pc
+    JNSC,       // jnsc dest        :: if SC == 0, dest -> pc                   [J]ump [N]ot [S]ign [C]hange
 
     CALL,       // call dest        :: sp -= 2; pc -> [sp]; dest -> pc
     RET,        // ret              :: [sp] -> pc; sp += 2
-
-    // Relative Jumps and Calls
-    RJMP,        // rjmp value      :: pc + value -> pc                         [R]elative [J]u[MP]
-    RJZ,         // rjz value       :: if Z == 1, pc + value -> pc
-    RJNZ,        // rjnz value      :: if Z == 0, pc + value -> pc
-    RJFZ,        // rjfz value      :: if FZ == 1, pc + value -> pc
-    RJNFZ,       // rjnfz value     :: if FZ == 0, pc + value -> pc
-    RJL,         // rjl value       :: if L == 1, pc + value -> pc
-    RJNL,        // rjnl value      :: if L == 0, pc + value -> pc
-    RJUL,        // rjul value      :: if UL == 1, pc + value -> pc
-    RJNUL,       // rjnul value     :: if UL == 0, pc + value -> pc
-    RJFL,        // rjfl value      :: if FL == 1, pc + value -> pc
-    RJNFL,       // rjnfl value     :: if FL == 0, pc + value -> pc
-    RJDL,        // rjdl value      :: if DL == 1, pc + value -> pc
-    RJNDL,       // rjndl value     :: if DL == 0, pc + value -> pc
-    RJLL,        // rjll value      :: if FL == 1, pc + value -> pc
-    RJNLL,       // rjnll value     :: if FL == 0, pc + value -> pc
-    RJAO,        // rjao value      :: if AO == 1, pc + value -> pc
-    RJNAO,       // rjnao value     :: if AO == 0, pc + value -> pc
-
-    RCALL,       // rcall value     :: sp -= 2; pc -> [sp]; pc + value -> pc
 
     // Arithmetic Integer Operations
     ADD,        // add dest, src    :: dest = dest + src (integer)
@@ -135,6 +117,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     SEAO,       // set AO bit
     CLMI,       // clear MI bit
     SEMI,       // set MI bit
+    CLSC,       // clear SC bit
+    SESC,       // set SC bit
 
     // Conditional Operations
     CMOVZ,      // cmovXX dest, src    :: if Z=1 {src -> dest}
@@ -155,6 +139,8 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     CMOVNAO,    // cmovXX dest, src    :: if AO=1 {src -> dest}
     CMOVMI,     // cmovXX dest, src    :: if MI=0 {src -> dest}
     CMOVNMI,    // cmovXX dest, src    :: if MI=1 {src -> dest}
+    CMOVSC,     // cmovXX dest, src    :: if SC=0 {src -> dest}
+    CMOVNSC,    // cmovXX dest, src    :: if SC=1 {src -> dest}
     
     // Other
     INT,        // int dest         :: trigger [int]errupt; mem[SEGMENT_IRQ_TABLE + dest] -> pc
@@ -169,6 +155,31 @@ typedef enum CPU_INSTRUCTION_MNEMONIC {
     MOVB,       // movb dest, src           :: (8-bits) src -> (8-bits) dest    [MOV]e [B]yte
     PUSHB,      // pushb                    :: (8-bits) push
     POPB,       // popb                     :: (8-bits) pop
+
+    // Relative Jumps and Calls
+    RJMP,        // rjmp value      :: pc + value -> pc                         [R]elative [J]u[MP]
+    RJZ,         // rjz value       :: if Z == 1, pc + value -> pc
+    RJNZ,        // rjnz value      :: if Z == 0, pc + value -> pc
+    RJFZ,        // rjfz value      :: if FZ == 1, pc + value -> pc
+    RJNFZ,       // rjnfz value     :: if FZ == 0, pc + value -> pc
+    RJL,         // rjl value       :: if L == 1, pc + value -> pc
+    RJNL,        // rjnl value      :: if L == 0, pc + value -> pc
+    RJUL,        // rjul value      :: if UL == 1, pc + value -> pc
+    RJNUL,       // rjnul value     :: if UL == 0, pc + value -> pc
+    RJFL,        // rjfl value      :: if FL == 1, pc + value -> pc
+    RJNFL,       // rjnfl value     :: if FL == 0, pc + value -> pc
+    RJDL,        // rjdl value      :: if DL == 1, pc + value -> pc
+    RJNDL,       // rjndl value     :: if DL == 0, pc + value -> pc
+    RJLL,        // rjll value      :: if FL == 1, pc + value -> pc
+    RJNLL,       // rjnll value     :: if FL == 0, pc + value -> pc
+    RJAO,        // rjao value      :: if AO == 1, pc + value -> pc
+    RJNAO,       // rjnao value     :: if AO == 0, pc + value -> pc
+    RJMI,        // rjmi value      :: if MI == 1, pc + value -> pc
+    RJNMI,       // rjnmi value     :: if MI == 0, pc + value -> pc
+    RJSC,        // rjsc value      :: if SC == 1, pc + value -> pc
+    RJNSC,       // rjnsc value     :: if SC == 0, pc + value -> pc
+
+    RCALL,       // rcall value     :: sp -= 2; pc -> [sp]; pc + value -> pc
 
     // Cache Operations
     INV,        // [inv]alidate cache :: clears or marks all cache lines as invalid
